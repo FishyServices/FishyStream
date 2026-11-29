@@ -315,7 +315,9 @@ function parseAnimeSort(value: string | null): AnimeSort {
 }
 
 function parseAnimeBackend(value: string | null): "anilist" | "jikan" | "kitsu" | "miruro" {
-  return value === "anilist" || value === "jikan" || value === "kitsu" ? value : "miruro";
+  return value === "anilist" || value === "jikan" || value === "kitsu" || value === "miruro"
+    ? value
+    : "kitsu";
 }
 
 function isAnimeSort(value: string | null | undefined): value is AnimeSort {
