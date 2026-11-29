@@ -3,8 +3,10 @@ import {
   type AppSettings,
   type BookmarkSort,
   type BookmarkView,
+  type EpisodeListLayout,
   type ThemePreference,
-  type AnimeLanguagePreference
+  type AnimeLanguagePreference,
+  type ContentLanguagePreference
 } from "@/shared/config/appSettings";
 import type { ContentSort } from "@/features/catalog/queries/useContent";
 import { STREAM_PROVIDERS, type ProviderKey } from "@fishy/providers/streaming";
@@ -23,7 +25,9 @@ const BOOKMARK_SORTS = [
   "title-za"
 ] satisfies readonly BookmarkSort[];
 const BOOKMARK_VIEWS = ["grid", "list"] satisfies readonly BookmarkView[];
+const EPISODE_LIST_LAYOUTS = ["auto", "grid", "list"] satisfies readonly EpisodeListLayout[];
 const ANIME_LANGUAGES = ["sub", "dub"] satisfies readonly AnimeLanguagePreference[];
+const CONTENT_LANGUAGES = ["en-US", "ja-JP"] satisfies readonly ContentLanguagePreference[];
 const PROVIDERS = ["auto", ...STREAM_PROVIDERS.map(({ key }) => key)] satisfies readonly (
   ProviderKey | "auto"
 )[];
@@ -40,7 +44,7 @@ function chooseBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function parseSettings(value: unknown): AppSettings {
+export function parseAppSettings(value: unknown): AppSettings {
   if (!isRecord(value)) return DEFAULT_APP_SETTINGS;
 
   return {
@@ -74,7 +78,35 @@ function parseSettings(value: unknown): AppSettings {
       value.showFillerEpisodes,
       DEFAULT_APP_SETTINGS.showFillerEpisodes
     ),
-    devMode: chooseBoolean(value.devMode, DEFAULT_APP_SETTINGS.devMode)
+    devMode: chooseBoolean(value.devMode, DEFAULT_APP_SETTINGS.devMode),
+    autoplayVideo: chooseBoolean(value.autoplayVideo, DEFAULT_APP_SETTINGS.autoplayVideo),
+    autoplayNextEpisode: chooseBoolean(
+      value.autoplayNextEpisode,
+      DEFAULT_APP_SETTINGS.autoplayNextEpisode
+    ),
+    autoSkipIntro: chooseBoolean(value.autoSkipIntro, DEFAULT_APP_SETTINGS.autoSkipIntro),
+    pauseWatchHistory: chooseBoolean(
+      value.pauseWatchHistory,
+      DEFAULT_APP_SETTINGS.pauseWatchHistory
+    ),
+    episodeListLayout: choose(
+      value.episodeListLayout,
+      EPISODE_LIST_LAYOUTS,
+      DEFAULT_APP_SETTINGS.episodeListLayout
+    ),
+    completionThreshold:
+      typeof value.completionThreshold === "number" && Number.isFinite(value.completionThreshold)
+        ? Math.min(95, Math.max(50, Math.round(value.completionThreshold / 5) * 5))
+        : DEFAULT_APP_SETTINGS.completionThreshold,
+    contentLanguage: choose(
+      value.contentLanguage,
+      CONTENT_LANGUAGES,
+      DEFAULT_APP_SETTINGS.contentLanguage
+    ),
+    autoSyncAnimeProgress: chooseBoolean(
+      value.autoSyncAnimeProgress,
+      DEFAULT_APP_SETTINGS.autoSyncAnimeProgress
+    )
   };
 }
 
@@ -83,7 +115,7 @@ export function readAppSettings(): AppSettings {
   if (stored === null) return DEFAULT_APP_SETTINGS;
 
   try {
-    return parseSettings(JSON.parse(stored));
+    return parseAppSettings(JSON.parse(stored));
   } catch {
     return DEFAULT_APP_SETTINGS;
   }

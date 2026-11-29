@@ -39,6 +39,8 @@ import {
 
 interface CustomVideoPlayerProps {
   embedUrl: string;
+  autoPlayOnOpen: boolean;
+  autoSkipIntro: boolean;
   autoProviderEnabled: boolean;
   autoSourceUrls: string[];
   onAutoSourceResolved: (url: string) => void;
@@ -251,6 +253,8 @@ function fillNativeFullscreen(art: Artplayer) {
 
 export function CustomVideoPlayer({
   embedUrl,
+  autoPlayOnOpen,
+  autoSkipIntro,
   autoProviderEnabled,
   autoSourceUrls,
   onAutoSourceResolved,
@@ -303,6 +307,7 @@ export function CustomVideoPlayer({
   const showNextEpisodeButtonRef = useRef(showNextEpisodeButton);
   const isNextEpisodeCooldownRef = useRef(isNextEpisodeCooldown);
   const skipSegmentRef = useRef<SkipSegment | undefined>(undefined);
+  const autoSkippedIntroRef = useRef<string | null>(null);
   const introDbLookupKeyRef = useRef<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -954,7 +959,7 @@ export function CustomVideoPlayer({
           poster: content.posterUrl,
           theme: "var(--color-primary)",
           volume: 0.8,
-          autoplay: false,
+          autoplay: autoPlayOnOpen,
           autoOrientation: true,
           airplay: true,
           playbackRate: true,
@@ -1271,6 +1276,34 @@ export function CustomVideoPlayer({
         ? skipTimes.outro
         : undefined;
   const skipLabel = skipSegment === skipTimes.intro ? "intro" : "outro";
+
+  useEffect(() => {
+    autoSkippedIntroRef.current = null;
+  }, [content._id, selectedSource, tvTarget.episode, tvTarget.season]);
+
+  useEffect(() => {
+    if (
+      !autoSkipIntro ||
+      !skipSegment ||
+      (skipSegment !== skipTimes.intro && skipSegment !== skipTimes.outro)
+    ) {
+      return;
+    }
+    const key = `${content._id}:${tvTarget.season}:${tvTarget.episode}:${skipSegment.end}`;
+    if (autoSkippedIntroRef.current === key) return;
+    const player = playerRef.current;
+    if (!player) return;
+    autoSkippedIntroRef.current = key;
+    player.seek = skipSegment.end;
+  }, [
+    autoSkipIntro,
+    content._id,
+    skipSegment,
+    skipTimes.intro,
+    skipTimes.outro,
+    tvTarget.episode,
+    tvTarget.season
+  ]);
 
   useEffect(() => {
     skipSegmentRef.current = skipSegment;

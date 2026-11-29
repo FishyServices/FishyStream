@@ -7,6 +7,7 @@ import {
   type PropsWithChildren
 } from "react";
 import { applyFishyTheme } from "@fishy/ui";
+import { setTMDBDefaultLanguage } from "@fishy/providers/metadata/tmdb";
 import { DEFAULT_APP_SETTINGS, type AppSettings } from "@/shared/config/appSettings";
 import { readAppSettings, saveAppSettings } from "@/shared/storage/appSettingsStorage";
 
@@ -19,7 +20,11 @@ interface AppSettingsContextValue {
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
 
 export function AppSettingsProvider({ children }: PropsWithChildren) {
-  const [settings, setSettings] = useState<AppSettings>(() => readAppSettings());
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const initialSettings = readAppSettings();
+    setTMDBDefaultLanguage(initialSettings.contentLanguage);
+    return initialSettings;
+  });
 
   useEffect(() => {
     saveAppSettings(settings);
@@ -32,7 +37,8 @@ export function AppSettingsProvider({ children }: PropsWithChildren) {
       accent: settings.accent
     });
     document.documentElement.style.colorScheme = settings.theme;
-  }, [settings.theme, settings.radius, settings.accent]);
+    setTMDBDefaultLanguage(settings.contentLanguage);
+  }, [settings.theme, settings.radius, settings.accent, settings.contentLanguage]);
 
   const value = useMemo<AppSettingsContextValue>(
     () => ({

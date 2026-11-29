@@ -249,14 +249,15 @@ export async function handleApiRequest(
     if (new URL(request.url).searchParams.get("backend") === "miruro") {
       return handleMiruroSearchRequest(request);
     }
-    if (!env.TMDB_API_KEY) {
+    const backend = new URL(request.url).searchParams.get("backend");
+    if (!env.TMDB_API_KEY && backend !== "anilist") {
       return new Response(JSON.stringify({ message: "TMDB_API_KEY is not configured" }), {
         status: 500,
         headers: { "Content-Type": "application/json" }
       });
     }
     try {
-      const result = await fetchAnimeCatalog(request.url, env.TMDB_API_KEY);
+      const result = await fetchAnimeCatalog(request.url, env.TMDB_API_KEY ?? "");
       return new Response(JSON.stringify(result), {
         headers: {
           "Content-Type": "application/json",

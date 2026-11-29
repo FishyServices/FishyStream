@@ -26,6 +26,24 @@ export interface AnimeCatalogResult {
   totalResults: number;
 }
 
+export interface AniListDiscoverItem {
+  catalogId: string;
+  title: string;
+  type: MediaType;
+  year: number;
+  posterUrl: string;
+  voteAverage?: number;
+  popularity?: number;
+  genre: string[];
+}
+
+export interface AniListDiscoverResult {
+  items: AniListDiscoverItem[];
+  page: number;
+  totalPages: number;
+  totalResults: number;
+}
+
 interface AnimeFilter {
   genre?: string;
   tag?: string;
@@ -90,6 +108,79 @@ const SORT_KEYS: Readonly<Record<AnimeSort, string>> = {
 };
 
 const CATALOG_QUERY = `query ($page: Int!, $genre: String, $tag: String, $search: String, $format: MediaFormat, $sort: [MediaSort!]!, $isAdult: Boolean!) { Page(page: $page, perPage: 50) { pageInfo { lastPage total } media(type: ANIME, search: $search, genre: $genre, tag: $tag, format: $format, sort: $sort, isAdult: $isAdult) { id format title { english romaji native } startDate { year month day } averageScore popularity genres } } }`;
+const DISCOVER_QUERY = `query ($page: Int!, $genre: String, $tag: String, $search: String, $format: MediaFormat, $sort: [MediaSort!]!, $isAdult: Boolean!, $status: MediaStatus, $seasonYear: Int) { Page(page: $page, perPage: 24) { pageInfo { lastPage total } media(type: ANIME, search: $search, genre: $genre, tag: $tag, format: $format, sort: $sort, isAdult: $isAdult, status: $status, seasonYear: $seasonYear) { id format title { english romaji native } startDate { year month day } averageScore popularity genres coverImage { large medium } } } }`;
+
+interface DiscoverMedia extends CatalogMedia {
+  coverImage?: { large?: string | null; medium?: string | null } | null;
+}
+
+interface DiscoverPage {
+  Page?: {
+    pageInfo?: { lastPage?: number | null; total?: number | null } | null;
+    media?: DiscoverMedia[] | null;
+  } | null;
+}
+
+const MEDIA_STATUSES = new Set([
+  "FINISHED",
+  "RELEASING",
+  "NOT_YET_RELEASED",
+  "CANCELLED",
+  "HIATUS"
+]);
+
+export async function fetchAniListDiscoverCatalog(
+  requestUrl: string,
+  fetcher?: Fetcher
+): Promise<AniListDiscoverResult> {
+  const params = new URL(requestUrl).searchParams;
+  const page = parsePage(params.get("page"));
+  const mediaFilter = parseMedia(params.get("media"));
+  const statusValue = params.get("status")?.toUpperCase();
+  const yearValue = Number(params.get("year"));
+  const tag = params.get("tag")?.trim() || undefined;
+  const data = await queryAniList<DiscoverPage>(
+    DISCOVER_QUERY,
+    {
+      page,
+      ...parseFilter(params.get("genre")),
+      ...(tag ? { tag } : {}),
+      search: params.get("q")?.trim() || undefined,
+      format: mediaFilter === "movie" ? "MOVIE" : undefined,
+      sort: [SORT_KEYS[parseSort(params.get("sort"))]],
+      isAdult: params.get("adult") === "1",
+      status: statusValue && MEDIA_STATUSES.has(statusValue) ? statusValue : undefined,
+      seasonYear: Number.isInteger(yearValue) && yearValue > 1900 ? yearValue : undefined
+    },
+    fetcher
+  );
+  const result = data.Page;
+  if (!result) throw new Error("AniList returned no discover page");
+  const items = (result.media ?? []).flatMap((entry): AniListDiscoverItem[] => {
+    if (!CATALOG_FORMATS.has(entry.format ?? "")) return [];
+    const type = mediaTypeOf(entry);
+    if (mediaFilter === "tv" && type !== "tv") return [];
+    const title = titleOf(entry);
+    const posterUrl = entry.coverImage?.large || entry.coverImage?.medium;
+    if (!title || !posterUrl) return [];
+    return [{
+      catalogId: String(entry.id),
+      title,
+      type,
+      year: entry.startDate?.year ?? 0,
+      posterUrl,
+      voteAverage: entry.averageScore == null ? undefined : entry.averageScore / 10,
+      popularity: entry.popularity ?? undefined,
+      genre: entry.genres ?? []
+    }];
+  });
+  return {
+    items,
+    page,
+    totalPages: Math.min(result.pageInfo?.lastPage ?? page, MAX_PAGE),
+    totalResults: result.pageInfo?.total ?? items.length
+  };
+}
 
 function parseMedia(value: string | null): AnimeMediaFilter {
   return value === "movie" || value === "tv" ? value : "all";

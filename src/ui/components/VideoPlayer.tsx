@@ -764,6 +764,9 @@ export function VideoPlayer({ content, initialSeason, initialEpisode }: VideoPla
     if (typeof event.currentTime === "number" && Number.isFinite(event.currentTime))
       setPlaybackPositionSeconds(event.currentTime);
     reportPlaybackEvent(event);
+    if (event.event === "ended" && settings.autoplayNextEpisode) {
+      void handleNextEpisode({ fromClick: true, skipWatchOrderPrompt: true });
+    }
   };
   const aniListUnavailableDialog = (
     <Dialog
@@ -1058,6 +1061,8 @@ export function VideoPlayer({ content, initialSeason, initialEpisode }: VideoPla
         ) : useCustomPlayer ? (
           <CustomVideoPlayer
             embedUrl={embedUrl}
+            autoPlayOnOpen={settings.autoplayVideo}
+            autoSkipIntro={settings.autoSkipIntro}
             autoProviderEnabled={autoProviderEnabled}
             autoSourceUrls={autoSourceUrls}
             onAutoSourceResolved={handleAutoSourceResolved}

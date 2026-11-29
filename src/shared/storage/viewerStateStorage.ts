@@ -340,6 +340,29 @@ export function setWatchProgressStore(store: ProgressStore) {
   writeJson(WATCH_PROGRESS_KEY, store);
 }
 
+export function clearWatchProgressStore() {
+  writeJson(WATCH_PROGRESS_KEY, { version: 3, entries: [] } satisfies ProgressStore);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("fishystream:watch-progress-cleared"));
+  }
+}
+
+export function mergeWatchProgressStores(
+  current: ProgressStore | null,
+  incoming: ProgressStore
+): ProgressStore {
+  const byContentId = new Map(
+    (current?.entries ?? []).map((entry) => [entry.contentId, entry] as const)
+  );
+  for (const entry of incoming.entries) {
+    const existing = byContentId.get(entry.contentId);
+    if (!existing || entry.clientUpdatedAt >= existing.clientUpdatedAt) {
+      byContentId.set(entry.contentId, entry);
+    }
+  }
+  return { version: 3, entries: [...byContentId.values()] };
+}
+
 export function removeWatchProgressEntry(contentId: string) {
   const store = getWatchProgressStore();
   if (!store) return;

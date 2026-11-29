@@ -1,4 +1,4 @@
-import { fetchAnimeCatalog } from "@fishy/providers/anime/anilist";
+import { fetchAniListDiscoverCatalog } from "@fishy/providers/anime/anilist";
 import { fetchJikanAnimeCatalog } from "@fishy/providers/anime/jikan";
 import { fetchKitsuAnimeCatalog } from "@fishy/providers/anime/kitsu";
 import { handleOpenSubtitlesRequest } from "@fishy/providers/subtitles";
@@ -16,7 +16,7 @@ export function onRequest(context: PagesFunctionContext) {
   return handleApiRequest(context, (url, apiKey) => {
     const backend = new URL(url).searchParams.get("backend");
     return backend === "anilist"
-      ? fetchAnimeCatalog(url, apiKey)
+      ? fetchAniListDiscoverCatalog(url)
       : backend === "jikan"
         ? fetchJikanAnimeCatalog(url, apiKey)
         : fetchKitsuAnimeCatalog(url, apiKey);

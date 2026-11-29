@@ -732,7 +732,7 @@ export function usePlaybackSession({
       updateProgress(
         content._id,
         nextProgress,
-        completed ?? (event === "ended" || nextProgress >= 95),
+        completed ?? (event === "ended" || nextProgress >= settings.completionThreshold),
         sample.currentTime,
         sample.duration,
         content.type === "tv" ? targetRef.current.season : undefined,
@@ -753,7 +753,15 @@ export function usePlaybackSession({
       lastStoredProgressSampleRef.current = sample;
       playbackSyncInFlightRef.current = false;
     },
-    [animeContent, content, isDub, lastSyncedPositionRef, selectedSource, updateProgress]
+    [
+      animeContent,
+      content,
+      isDub,
+      lastSyncedPositionRef,
+      selectedSource,
+      settings.completionThreshold,
+      updateProgress
+    ]
   );
 
   return {

@@ -12,6 +12,7 @@ import { useUser } from "@clerk/react";
 import { api } from "../../../convex/_generated/api";
 import type { ContentId } from "@content/contentMetadata";
 import { WATCH_PROGRESS_SYNC_INTERVAL_MS } from "@fishy/providers/playback";
+import { useAppSettings } from "@/features/settings/useAppSettings";
 
 import {
   type ProgressState,
@@ -149,6 +150,12 @@ export function WatchProgressProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
+    const clearProgress = () => setMap(new Map());
+    window.addEventListener("fishystream:watch-progress-cleared", clearProgress);
+    return () => window.removeEventListener("fishystream:watch-progress-cleared", clearProgress);
+  }, []);
+
+  useEffect(() => {
     if (!user) {
       fetchedUserRef.current = null;
       return;
@@ -214,6 +221,7 @@ export function useWatchProgressContext(): ProgressMap | undefined {
 
 export function useUpdateProgress() {
   const { user } = useUser();
+  const { settings } = useAppSettings();
   const ctx = useContext(Ctx);
   const dbSync = useMutation(api.domains.progress.watchProgress.saveWatchProgress);
   const animeAccounts = useQuery(api.domains.accounts.animeAccounts.list, user ? {} : "skip");
@@ -237,6 +245,15 @@ export function useUpdateProgress() {
     clearTimeout(timerRef.current);
     timerRef.current = null;
   }, []);
+
+  useEffect(() => {
+    const onClear = () => {
+      storeRef.current.clear();
+      clearTimer();
+    };
+    window.addEventListener("fishystream:watch-progress-cleared", onClear);
+    return () => window.removeEventListener("fishystream:watch-progress-cleared", onClear);
+  }, [clearTimer]);
 
   const flushToDb = useCallback(
     async (force = false) => {
@@ -276,7 +293,7 @@ export function useUpdateProgress() {
         });
         saved = true;
 
-        for (const account of animeAccounts ?? []) {
+        for (const account of settings.autoSyncAnimeProgress ? (animeAccounts ?? []) : []) {
           if (!account.syncEnabled) continue;
           const syncKey = `${account.provider}:${dirtyEntry.contentId}`;
           const lastSyncAt = animeSyncStartedAtRef.current[syncKey] ?? 0;
@@ -351,7 +368,14 @@ export function useUpdateProgress() {
         }
       }
     },
-    [animeAccounts, dbSync, persistCurrentStore, syncAnimeProgress, user]
+    [
+      animeAccounts,
+      dbSync,
+      persistCurrentStore,
+      settings.autoSyncAnimeProgress,
+      syncAnimeProgress,
+      user
+    ]
   );
 
   const scheduleFlush = useCallback(
@@ -405,6 +429,7 @@ export function useUpdateProgress() {
       dub?: boolean,
       snapshot?: WatchProgressSnapshot
     ) => {
+      if (settings.pauseWatchHistory) return;
       const previous = storeRef.current.get(contentId);
       const state: ProgressState = {
         progress: normalizeProgress(progress),
@@ -434,6 +459,6 @@ export function useUpdateProgress() {
 
       if (next.dirty) scheduleFlush();
     },
-    [ctx, persistCurrentStore, scheduleFlush]
+    [ctx, persistCurrentStore, scheduleFlush, settings.pauseWatchHistory]
   );
 }

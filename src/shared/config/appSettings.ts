@@ -4,8 +4,10 @@ import type { FishyThemeRadius, FishyThemeAccent } from "@fishy/ui";
 
 export type ThemePreference = "dark" | "light";
 export type AnimeLanguagePreference = "sub" | "dub";
+export type ContentLanguagePreference = "en-US" | "ja-JP";
 export type BookmarkSort = "recently" | "oldest" | "title-az" | "title-za";
 export type BookmarkView = "grid" | "list";
+export type EpisodeListLayout = "auto" | "grid" | "list";
 
 export interface SortOption {
   label: string;
@@ -28,6 +30,14 @@ export interface AppSettings {
   showEpisodeRatings: boolean;
   showFillerEpisodes: boolean;
   devMode: boolean;
+  autoplayVideo: boolean;
+  autoplayNextEpisode: boolean;
+  autoSkipIntro: boolean;
+  pauseWatchHistory: boolean;
+  episodeListLayout: EpisodeListLayout;
+  completionThreshold: number;
+  contentLanguage: ContentLanguagePreference;
+  autoSyncAnimeProgress: boolean;
 }
 
 export const MOVIE_SORT_OPTIONS: SortOption[] = [
@@ -61,5 +71,13 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultAnimeLanguage: "dub",
   showEpisodeRatings: false,
   showFillerEpisodes: true,
-  devMode: false
+  devMode: false,
+  autoplayVideo: false,
+  autoplayNextEpisode: false,
+  autoSkipIntro: false,
+  pauseWatchHistory: false,
+  episodeListLayout: "auto",
+  completionThreshold: 80,
+  contentLanguage: "en-US",
+  autoSyncAnimeProgress: true
 };

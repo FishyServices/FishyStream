@@ -1211,7 +1211,13 @@ export function ContentModal({
                 ) : episodeLoadError ? (
                   <p className="py-8 text-center text-xs text-red-300/80">{episodeLoadError}</p>
                 ) : episodes.length > 0 ? (
-                  <div className="space-y-2">
+                  <div
+                    className={
+                      settings.episodeListLayout === "grid"
+                        ? "grid gap-2 sm:grid-cols-2"
+                        : "space-y-2"
+                    }
+                  >
                     {episodes.map((ep) => (
                       <EpisodePill
                         key={ep.episodeNumber}

@@ -82,12 +82,18 @@ function NavLink({
   onNavigate?: () => void;
 }) {
   const location = useLocation();
+  const backgroundLocation = {
+    pathname: location.pathname,
+    search: location.search,
+    hash: location.hash
+  };
   const active =
     item.href === "/" ? location.pathname === "/" : location.pathname.startsWith(item.href);
   const Icon = item.icon;
   return (
     <Link
       to={item.href}
+      state={item.href === "/settings" ? { backgroundLocation } : undefined}
       onClick={onNavigate}
       title={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}
@@ -115,13 +121,19 @@ function SearchDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const backgroundLocation = {
+    pathname: location.pathname,
+    search: location.search,
+    hash: location.hash
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open) window.setTimeout(() => inputRef.current?.focus(), 0);
   }, [open]);
   const go = (href: string) => {
     onOpenChange(false);
-    navigate(href);
+    navigate(href, href === "/settings" ? { state: { backgroundLocation } } : undefined);
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -248,7 +260,17 @@ export function Header() {
             <>
               <Button
                 variant="ghost"
-                onClick={() => navigate("/settings")}
+                onClick={() =>
+                  navigate("/settings", {
+                    state: {
+                      backgroundLocation: {
+                        pathname: location.pathname,
+                        search: location.search,
+                        hash: location.hash
+                      }
+                    }
+                  })
+                }
                 className="h-11 w-full justify-center rounded-lg px-0 text-muted-foreground xl:justify-start xl:px-3"
               >
                 <UserRound className="h-4.5 w-4.5 shrink-0" />

@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { readFileSync, existsSync } from "fs";
-import { fetchAnimeCatalog } from "./packages/providers/src/anime/anilist/index.ts";
+import { fetchAniListDiscoverCatalog } from "./packages/providers/src/anime/anilist/index.ts";
 import { fetchJikanAnimeCatalog } from "./packages/providers/src/anime/jikan/index.ts";
 import { fetchKitsuAnimeCatalog } from "./packages/providers/src/anime/kitsu/index.ts";
 import { handleOpenSubtitlesRequest } from "./packages/providers/src/subtitles/index.ts";
@@ -52,6 +52,21 @@ function fishyAnimeApiPlugin(apiKey: string | undefined): Plugin {
           return;
         }
 
+        if (backend === "anilist") {
+          try {
+            const result = await fetchAniListDiscoverCatalog(requestUrl);
+            response.statusCode = 200;
+            response.setHeader("Content-Type", "application/json");
+            response.setHeader("Cache-Control", "no-store");
+            response.end(JSON.stringify(result));
+          } catch (error) {
+            response.statusCode = 502;
+            response.setHeader("Content-Type", "application/json");
+            response.end(JSON.stringify({ message: error instanceof Error ? error.message : "AniList catalog failed" }));
+          }
+          return;
+        }
+
         if (!apiKey) {
           response.statusCode = 500;
           response.setHeader("Content-Type", "application/json");
@@ -61,11 +76,9 @@ function fishyAnimeApiPlugin(apiKey: string | undefined): Plugin {
 
         try {
           const result =
-            backend === "anilist"
-              ? await fetchAnimeCatalog(requestUrl, apiKey)
-              : backend === "jikan"
-                ? await fetchJikanAnimeCatalog(requestUrl, apiKey)
-                : await fetchKitsuAnimeCatalog(requestUrl, apiKey);
+            backend === "jikan"
+              ? await fetchJikanAnimeCatalog(requestUrl, apiKey)
+              : await fetchKitsuAnimeCatalog(requestUrl, apiKey);
           response.statusCode = 200;
           response.setHeader("Content-Type", "application/json");
           response.setHeader("Cache-Control", "no-store");

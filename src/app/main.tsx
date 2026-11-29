@@ -94,6 +94,49 @@ function AnalyticsRouteTracker() {
   return null;
 }
 
+function RoutedApp() {
+  const location = useLocation();
+  return (
+    <>
+      <AnalyticsRouteTracker />
+      <GlobalBookmarkProvider>
+        <WatchProgressProvider>
+          <Routes
+            location={
+              location.pathname === "/settings"
+                ? (location.state?.backgroundLocation ?? {
+                    ...location,
+                    pathname: "/",
+                    search: "",
+                    hash: ""
+                  })
+                : location
+            }
+          >
+            <Route path="/sign-in/*" element={<SignInPage />} />
+            <Route path="/sign-up/*" element={<SignUpPage />} />
+            <Route path="/watch/:id" element={<WatchPage />} />
+            <Route path="/movies" element={<MediaBrowsePage mode="movie" />} />
+            <Route path="/tv-shows" element={<MediaBrowsePage mode="tv" />} />
+            <Route path="/anime" element={<MediaBrowsePage mode="anime" />} />
+            <Route path="/best" element={<OwnersPicksPage />} />
+            <Route path="/bookmark" element={<BookmarkPage />} />
+            <Route path="/releases" element={<ReleaseCalendarPage />} />
+            <Route path="/history" element={<WatchHistoryPage />} />
+            <Route path="/recommendations" element={<RecommendationsPage />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/discover" element={<App />} />
+            <Route path="/dmca" element={<DmcaPage />} />
+            <Route path="/" element={<App />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+          {location.pathname === "/settings" ? <SettingsPage /> : null}
+        </WatchProgressProvider>
+      </GlobalBookmarkProvider>
+    </>
+  );
+}
+
 function AppShell() {
   const auth = useAuth();
 
@@ -118,30 +161,7 @@ function AppShell() {
     <ConvexProviderWithAuth client={convex} useAuth={useStableConvexClerkAuth}>
       <AppSettingsProvider>
         <BrowserRouter>
-          <AnalyticsRouteTracker />
-          <GlobalBookmarkProvider>
-            <WatchProgressProvider>
-              <Routes>
-                <Route path="/sign-in/*" element={<SignInPage />} />
-                <Route path="/sign-up/*" element={<SignUpPage />} />
-                <Route path="/watch/:id" element={<WatchPage />} />
-                <Route path="/movies" element={<MediaBrowsePage mode="movie" />} />
-                <Route path="/tv-shows" element={<MediaBrowsePage mode="tv" />} />
-                <Route path="/anime" element={<MediaBrowsePage mode="anime" />} />
-                <Route path="/best" element={<OwnersPicksPage />} />
-                <Route path="/bookmark" element={<BookmarkPage />} />
-                <Route path="/releases" element={<ReleaseCalendarPage />} />
-                <Route path="/history" element={<WatchHistoryPage />} />
-                <Route path="/recommendations" element={<RecommendationsPage />} />
-                <Route path="/search" element={<SearchPage />} />
-                <Route path="/discover" element={<App />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="/dmca" element={<DmcaPage />} />
-                <Route path="/" element={<App />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </WatchProgressProvider>
-          </GlobalBookmarkProvider>
+          <RoutedApp />
         </BrowserRouter>
       </AppSettingsProvider>
     </ConvexProviderWithAuth>

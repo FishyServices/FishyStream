@@ -622,3 +622,50 @@ body:has([data-content-modal="true"]) [data-base-ui-inert][role="presentation"] 
   background: color-mix(in oklab, var(--color-primary) 42%, var(--color-muted-foreground));
   background-clip: padding-box;
 }
+
+[data-settings-dialog="true"] {
+  display: flex;
+  flex-direction: row;
+  width: min(86rem, calc(100vw - 2rem));
+  max-width: none;
+  height: min(92dvh, 58rem);
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+}
+
+[data-settings-dialog="true"] > aside {
+  flex: 0 0 16rem;
+}
+
+[data-settings-dialog="true"] > main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+@media (max-width: 1023px) {
+  [data-settings-dialog="true"] {
+    flex-direction: column;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    border-radius: 0;
+    transform: none;
+    translate: none;
+  }
+
+  [data-settings-dialog="true"] > aside {
+    display: none;
+  }
+
+  [data-settings-dialog="true"] > main {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  [data-settings-dialog="true"] > main > nav {
+    display: flex;
+  }
+}
