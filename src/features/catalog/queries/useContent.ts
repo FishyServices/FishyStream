@@ -790,7 +790,7 @@ function parseAnimeCatalogResponse(value: unknown): AnimeCatalogApiResponse {
     items: uniqueItems,
     totalPages: typeof value.totalPages === "number" ? value.totalPages : 1,
     totalResults: typeof value.totalResults === "number" ? value.totalResults : items.length,
-    hasMore: value.hasMore === true,
+    hasMore: typeof value.hasMore === "boolean" ? value.hasMore : undefined
   };
 }
 
