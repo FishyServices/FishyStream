@@ -4,13 +4,30 @@ import { VideoPlayer } from "@/ui/components/VideoPlayer";
 import { useContentPlaybackByTmdbId } from "@/features/catalog/queries/useContent";
 import { useSeoMeta } from "@/shared/seo/useSeoMeta";
 import { readPlaybackRouteParams } from "@/features/playback/model/playbackUrl";
+import { makeContentId, type ContentPlayback } from "@content/contentMetadata";
 
 export function WatchPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const routeParams = readPlaybackRouteParams(searchParams);
   const typeHint = routeParams.type;
-  const content = useContentPlaybackByTmdbId(id, typeHint);
+  const anilistId = searchParams.get("anilist");
+  const catalogContent = useContentPlaybackByTmdbId(anilistId ? undefined : id, typeHint);
+  const animeType = typeHint ?? "tv";
+  const animeYear = Number(searchParams.get("year"));
+  const directAnimeContent: ContentPlayback | null =
+    anilistId && searchParams.get("title")
+      ? {
+          _id: makeContentId(animeType, `anilist-${anilistId}`),
+          title: searchParams.get("title")!,
+          type: animeType,
+          genre: ["Animation"],
+          year: Number.isInteger(animeYear) ? animeYear : 0,
+          posterUrl: searchParams.get("poster") ?? undefined,
+          anilistId
+        }
+      : null;
+  const content = anilistId ? directAnimeContent : catalogContent;
 
   const seasonOverride = routeParams.season;
   const episodeOverride = routeParams.episode;

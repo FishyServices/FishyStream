@@ -9,6 +9,8 @@ interface TmdbTitleSearchResponse {
     original_title?: string;
     name?: string;
     original_name?: string;
+    release_date?: string;
+    first_air_date?: string;
   }>;
 }
 

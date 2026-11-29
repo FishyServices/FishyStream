@@ -13,7 +13,11 @@ export type PlayHandler = (
 ) => void;
 
 export interface WatchPathOptions {
-  tmdbId: string;
+  tmdbId?: string;
+  anilistId?: string;
+  title?: string;
+  posterUrl?: string;
+  year?: number;
   type?: ContentType;
   season?: number;
   episode?: number;
@@ -21,11 +25,27 @@ export interface WatchPathOptions {
   dub?: boolean;
 }
 
-export function buildWatchPath({ tmdbId, type, season, episode, provider, dub }: WatchPathOptions) {
+export function buildWatchPath({
+  tmdbId,
+  anilistId,
+  title,
+  posterUrl,
+  year,
+  type,
+  season,
+  episode,
+  provider,
+  dub
+}: WatchPathOptions) {
   const params = buildPlaybackSearchParams({ type, season, episode, provider, dub });
+  if (anilistId) params.set("anilist", anilistId);
+  if (title) params.set("title", title);
+  if (posterUrl) params.set("poster", posterUrl);
+  if (year) params.set("year", String(year));
 
   const query = params.toString();
-  return `/watch/${tmdbId}${query ? `?${query}` : ""}`;
+  const id = tmdbId ?? `anime-${anilistId ?? ""}`;
+  return `/watch/${encodeURIComponent(id)}${query ? `?${query}` : ""}`;
 }
 
 export function createPlayHandler(

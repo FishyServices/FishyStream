@@ -19,6 +19,7 @@ function parseFilters(requestUrl: string) {
     sort: sort === "newest" || sort === "oldest" || sort === "top-rated" ? sort : "popular",
     page: Number.isInteger(page) && page > 0 ? Math.min(page, 500) : 1,
     genre: params.get("genre") || undefined,
+    query: params.get("q")?.trim() || "",
     adult: params.get("adult") === "1"
   };
 }
@@ -51,7 +52,7 @@ async function findTmdbMatch(
         return [result.title, result.original_title, result.name, result.original_name]
           .filter((value): value is string => typeof value === "string")
           .some((value) => normalizedTitles.has(normalizeTitle(value)));
-      });
+      }) ?? response?.results?.find((result) => typeof result.id === "number");
       if (match) return match;
     }
   }
@@ -75,7 +76,7 @@ export async function fetchKitsuAnimeCatalog(
       : [20 + (filters.page - 1) * CATALOG_PAGE_SIZE, 40 + (filters.page - 1) * CATALOG_PAGE_SIZE];
   const sourcePages = await Promise.all(
     sourceOffsets.map((offset) =>
-      client.searchAnime("", {
+      client.searchAnime(filters.query, {
         limit: KITSU_SOURCE_PAGE_SIZE,
         offset,
         sort:
@@ -88,7 +89,7 @@ export async function fetchKitsuAnimeCatalog(
                 : "-userCount",
         ...(filters.media === "movie" ? { subtype: "movie" } : {}),
         ...(filters.genre ? { category: filters.genre } : {}),
-        ageRating: filters.adult ? "R18" : "G,PG,R"
+        ...(!filters.adult ? { ageRating: "G,PG,R" } : {})
       })
     )
   );

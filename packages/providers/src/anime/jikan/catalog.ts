@@ -97,7 +97,8 @@ function parseFilters(requestUrl: string) {
     sort: sort === "newest" || sort === "oldest" || sort === "top-rated" ? sort : "popular",
     page: Number.isInteger(page) && page > 0 ? Math.min(page, 500) : 1,
     genreId: genre ? JIKAN_GENRES[genre] : undefined,
-    adult: params.get("adult") === "1"
+    adult: params.get("adult") === "1",
+    query: params.get("q")?.trim() || ""
   };
 }
 
@@ -115,7 +116,7 @@ export async function fetchJikanAnimeCatalog(
   const client = createJikanClient(async (path, query = {}, signal) =>
     requestJson("Jikan", buildUrl("https://api.jikan.moe/v4", path, query), { fetcher, signal })
   );
-  const sourcePage = await client.searchAnime("", {
+  const sourcePage = await client.searchAnime(filters.query, {
     page: filters.page,
     limit: 25,
     sfw: !filters.adult,

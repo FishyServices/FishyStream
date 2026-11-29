@@ -1,5 +1,6 @@
 import { Play, Plus, Check, Star } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   useIsInBookmark,
   useToggleBookmark,
@@ -8,6 +9,8 @@ import {
 import { ContentModal } from "./ContentModal";
 import { Badge, Button, toast } from "@fishy/ui";
 import type { PlayHandler } from "@/shared/navigation/watchNavigation";
+import { buildWatchPath } from "@/shared/navigation/watchNavigation";
+import { resolveCatalogTmdbId } from "@/features/catalog/resolveCatalogTmdbId";
 import { makeContentId, type ContentId, type ContentType } from "@content/contentMetadata";
 
 interface WatchHistoryFields {
@@ -27,6 +30,7 @@ type CardLikeContent = {
   posterUrl: string;
   tmdbId?: string;
   imdbId?: string;
+  anilistId?: string;
   voteAverage?: number;
   genre?: string[];
   new?: boolean;
@@ -52,16 +56,77 @@ export function MovieCard({
   showMobileActions = true,
   showBookmarkAction = true
 }: MovieCardProps) {
+  const navigate = useNavigate();
   const [hovered, setHovered] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [resolvedTmdbId, setResolvedTmdbId] = useState<string>();
+  const tmdbResolutionRef = useRef<
+    | {
+        key: string;
+        promise: Promise<string | undefined>;
+      }
+    | undefined
+  >(undefined);
   const [imgError, setImgError] = useState(false);
 
   const tmdbId = content.tmdbId && /^\d+$/.test(content.tmdbId) ? content.tmdbId : undefined;
   const bookmarkContentId = tmdbId ? makeContentId(content.type, tmdbId) : undefined;
   const isInBookmark = useIsInBookmark(bookmarkContentId);
   const toggleBookmark = useToggleBookmark();
+  const ensureTmdbId = async (type = content.type, searchExisting = false) => {
+    if (tmdbId && !searchExisting) return tmdbId;
+    if (resolvedTmdbId) return resolvedTmdbId;
+    const key = `${type}:${content.title}:${content.year ?? ""}`;
+    if (tmdbResolutionRef.current?.key !== key) {
+      tmdbResolutionRef.current = {
+        key,
+        promise: resolveCatalogTmdbId(content.title, type, content.year)
+      };
+    }
+    const result = await tmdbResolutionRef.current.promise;
+    if (result && result !== tmdbId) setResolvedTmdbId(result);
+    return result ?? tmdbId;
+  };
+  const playContent = async (
+    season?: number,
+    episode?: number,
+    provider?: string,
+    dub?: boolean,
+    type = content.type
+  ) => {
+    if (tmdbId) {
+      navigate(buildWatchPath({ tmdbId, type, season, episode, provider, dub }));
+      return;
+    }
+    if (!content.anilistId) return;
+    const fallbackPath = () =>
+      buildWatchPath({
+        anilistId: content.anilistId,
+        title: content.title,
+        posterUrl: content.posterUrl,
+        year: content.year,
+        type,
+        season,
+        episode,
+        provider,
+        dub
+      });
+    try {
+      const resolvedId = await ensureTmdbId(type);
+      if (resolvedId) {
+        navigate(buildWatchPath({ tmdbId: resolvedId, type, season, episode, provider, dub }));
+        return;
+      }
+    } catch {
+      // Keep Miruro playback available if metadata resolution is unavailable.
+    }
+    navigate(fallbackPath());
+  };
   const handleModalChange = (open: boolean) => {
     setShowModal(open);
+    if (open && !resolvedTmdbId) {
+      void ensureTmdbId(content.type, true).catch(() => undefined);
+    }
 
     const url = new URL(window.location.href);
     if (open && (content.tmdbId || content.imdbId)) {
@@ -73,6 +138,13 @@ export function MovieCard({
     }
     window.history.replaceState(window.history.state, "", url);
   };
+  const modalContent = resolvedTmdbId
+    ? {
+        ...content,
+        _id: makeContentId(content.type, resolvedTmdbId),
+        tmdbId: resolvedTmdbId
+      }
+    : content;
 
   const handleBookmark = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -99,6 +171,15 @@ export function MovieCard({
     e.stopPropagation();
     e.preventDefault();
     const contentId = content.tmdbId ?? content.imdbId;
+    if (content.anilistId) {
+      void playContent(
+        content.type === "tv" ? (content.seasonNumber ?? 1) : undefined,
+        content.type === "tv" ? (content.episodeNumber ?? 1) : undefined,
+        content.source,
+        content.dub
+      );
+      return;
+    }
     if (contentId) {
       onPlay?.(
         contentId,
@@ -300,10 +381,17 @@ export function MovieCard({
       </div>
 
       <ContentModal
-        content={content}
+        key={`${modalContent.type}:${modalContent.tmdbId ?? modalContent._id}`}
+        content={modalContent}
         isOpen={showModal}
         onClose={() => handleModalChange(false)}
-        onPlay={onPlay ?? (() => {})}
+        onPlay={(id, season, episode, provider, dub, type) => {
+          if (content.anilistId) {
+            void playContent(season, episode, provider, dub, type ?? content.type);
+            return;
+          }
+          onPlay?.(id, season, episode, provider, dub, type);
+        }}
       />
     </>
   );

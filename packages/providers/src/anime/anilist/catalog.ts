@@ -89,7 +89,7 @@ const SORT_KEYS: Readonly<Record<AnimeSort, string>> = {
   "top-rated": "SCORE_DESC"
 };
 
-const CATALOG_QUERY = `query ($page: Int!, $genre: String, $tag: String, $format: MediaFormat, $sort: [MediaSort!]!, $isAdult: Boolean!) { Page(page: $page, perPage: 50) { pageInfo { lastPage total } media(type: ANIME, genre: $genre, tag: $tag, format: $format, sort: $sort, isAdult: $isAdult) { id format title { english romaji native } startDate { year month day } averageScore popularity genres } } }`;
+const CATALOG_QUERY = `query ($page: Int!, $genre: String, $tag: String, $search: String, $format: MediaFormat, $sort: [MediaSort!]!, $isAdult: Boolean!) { Page(page: $page, perPage: 50) { pageInfo { lastPage total } media(type: ANIME, search: $search, genre: $genre, tag: $tag, format: $format, sort: $sort, isAdult: $isAdult) { id format title { english romaji native } startDate { year month day } averageScore popularity genres } } }`;
 
 function parseMedia(value: string | null): AnimeMediaFilter {
   return value === "movie" || value === "tv" ? value : "all";
@@ -171,6 +171,7 @@ export async function fetchAnimeCatalog(
   const sort = parseSort(params.get("sort"));
   const page = parsePage(params.get("page"));
   const isAdult = params.get("adult") === "1";
+  const search = params.get("q")?.trim() || undefined;
 
   const sourcePageNumbers = [
     (page - 1) * ANILIST_SOURCE_PAGES_PER_CATALOG_PAGE + 1,
@@ -183,6 +184,7 @@ export async function fetchAnimeCatalog(
       {
         page: sourcePageNumber,
         ...parseFilter(params.get("genre")),
+        search,
         format: media === "movie" ? "MOVIE" : undefined,
         isAdult,
         sort: [SORT_KEYS[sort]]

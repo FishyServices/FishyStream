@@ -1161,7 +1161,11 @@ export function VideoPlayer({ content, initialSeason, initialEpisode }: VideoPla
           setShowInfoModal(false);
           const nextProvider = source ?? getPlaybackProvider(searchParams);
           const path = buildWatchPath({
-            tmdbId: content.tmdbId ?? _tmdbId,
+            tmdbId: content.tmdbId ?? (content.anilistId ? undefined : _tmdbId),
+            anilistId: content.anilistId,
+            title: content.title,
+            posterUrl: content.posterUrl,
+            year: content.year,
             type: type ?? content.type,
             season,
             episode,

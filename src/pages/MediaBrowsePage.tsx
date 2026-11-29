@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
 import { Button, Select, SelectContent, SelectItem, SelectTrigger } from "@fishy/ui";
@@ -40,6 +41,25 @@ const ANIME_SORT_OPTIONS: Array<{ value: AnimeSort; label: string }> = [
   { value: "oldest", label: "Oldest" },
   { value: "top-rated", label: "Top rated" }
 ];
+
+const MIRURO_ANIME_TAGS = [
+  "Isekai",
+  "Reincarnation",
+  "Magic",
+  "School",
+  "Supernatural",
+  "Time Travel",
+  "Revenge",
+  "Survival",
+  "Female Protagonist",
+  "Male Protagonist",
+  "Coming of Age",
+  "Military",
+  "Post-Apocalyptic",
+  "Psychological",
+  "Gore",
+  "Found Family"
+].map((label) => ({ value: label, label }));
 
 type GenreOption = {
   slug: string;
@@ -294,8 +314,8 @@ function parseAnimeSort(value: string | null): AnimeSort {
   return value === "newest" || value === "oldest" || value === "top-rated" ? value : "popular";
 }
 
-function parseAnimeBackend(value: string | null): "anilist" | "jikan" | "kitsu" {
-  return value === "anilist" || value === "jikan" ? value : "kitsu";
+function parseAnimeBackend(value: string | null): "anilist" | "jikan" | "kitsu" | "miruro" {
+  return value === "anilist" || value === "jikan" || value === "kitsu" ? value : "miruro";
 }
 
 function isAnimeSort(value: string | null | undefined): value is AnimeSort {
@@ -307,7 +327,7 @@ function AnimeMediaBrowsePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const backend = parseAnimeBackend(searchParams.get("backend"));
   const genres =
-    backend === "jikan"
+    backend === "jikan" || backend === "miruro"
       ? JIKAN_ANIME_GENRES
       : backend === "kitsu"
         ? KITSU_ANIME_GENRES
@@ -315,6 +335,10 @@ function AnimeMediaBrowsePage() {
   const selectedGenre = selectedMediaGenre(genres, searchParams.get("genre"));
   const media = parseAnimeMedia(searchParams.get("media"));
   const adult = searchParams.get("adult") === "1";
+  const query = searchParams.get("q") ?? "";
+  const status = searchParams.get("status") ?? "";
+  const year = searchParams.get("year") ?? "";
+  const tag = searchParams.get("tag") ?? "";
   const sort = parseAnimeSort(searchParams.get("sort"));
   const requestedPage = parsePageParam(searchParams.get("page"));
   const page =
@@ -322,14 +346,22 @@ function AnimeMediaBrowsePage() {
   const pageSize = backend === "kitsu" ? 40 : backend === "jikan" ? 25 : PAGE_SIZE;
   const paginated = usePaginatedContent(
     "tv",
-    selectedGenre.slug === "all" ? undefined : selectedGenre.slug,
+    selectedGenre.slug === "all"
+      ? undefined
+      : backend === "miruro"
+        ? selectedGenre.label
+        : selectedGenre.slug,
     sort,
     pageSize,
     page,
     "anime",
     media,
     backend,
-    adult
+    adult,
+    query,
+    status,
+    year,
+    tag
   );
   const handlePlay = createPlayHandler(navigate);
 
@@ -343,17 +375,47 @@ function AnimeMediaBrowsePage() {
     updates: Partial<{
       media: AnimeMediaFilter;
       sort: AnimeSort;
-      backend: "anilist" | "jikan" | "kitsu";
+      backend: "anilist" | "jikan" | "kitsu" | "miruro";
       adult: boolean;
+      query: string;
+      status: string;
+      year: string;
+      tag: string;
       genre: string | null;
       page: number;
     }>
   ) => {
+    const changesCatalogFilter =
+      updates.genre !== undefined ||
+      updates.media !== undefined ||
+      updates.sort !== undefined ||
+      updates.backend !== undefined ||
+      updates.adult !== undefined ||
+      updates.query !== undefined ||
+      updates.status !== undefined ||
+      updates.year !== undefined ||
+      updates.tag !== undefined;
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       if (updates.media) next.set("media", updates.media);
       if (updates.sort) next.set("sort", updates.sort);
       if (updates.backend) next.set("backend", updates.backend);
+      if (updates.query !== undefined) {
+        if (updates.query.trim()) next.set("q", updates.query);
+        else next.delete("q");
+      }
+      if (updates.status !== undefined) {
+        if (updates.status) next.set("status", updates.status);
+        else next.delete("status");
+      }
+      if (updates.year !== undefined) {
+        if (updates.year) next.set("year", updates.year);
+        else next.delete("year");
+      }
+      if (updates.tag !== undefined) {
+        if (updates.tag) next.set("tag", updates.tag);
+        else next.delete("tag");
+      }
       if (updates.adult !== undefined) {
         if (updates.adult) next.set("adult", "1");
         else next.delete("adult");
@@ -379,59 +441,115 @@ function AnimeMediaBrowsePage() {
     <div className="app-canvas min-h-screen text-foreground">
       <Header />
       <main id="main-content" className="page-shell-wide page-stack">
-        <PageHeader title="Anime" count={paginated.totalCount} />
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <PageHeader
+              title={backend === "miruro" ? "Search" : "Anime"}
+              count={backend === "miruro" ? undefined : paginated.totalCount}
+            />
+            {backend === "miruro" ? (
+              <p className="-mt-5 text-sm text-muted-foreground">
+                Simple when you want it, extremely specific when you need it.
+              </p>
+            ) : null}
+          </div>
+        </div>
 
-        <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-4" aria-label="Anime filters">
-          <div className="grid w-full max-w-lg grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+        <div
+          className="mb-6 grid grid-cols-2 items-end gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+          aria-label="Anime filters"
+        >
+          <FilterSelect
+            label="Genres"
+            value={selectedGenre.slug}
+            options={filterOptions}
+            onValueChange={(value) =>
+              updateFilters({ genre: value === "all" ? null : value, page: 1 })
+            }
+          />
+          {backend === "miruro" ? (
             <FilterSelect
-              label="Genre"
-              value={selectedGenre.slug}
-              options={filterOptions}
+              label="Tags"
+              value={tag || "all"}
+              options={[{ value: "all", label: "All tags" }, ...MIRURO_ANIME_TAGS]}
               onValueChange={(value) =>
-                updateFilters({ genre: value === "all" ? null : value, page: 1 })
+                updateFilters({ tag: value === "all" ? "" : value, page: 1 })
               }
             />
+          ) : null}
+          <FilterSelect
+            label="Formats"
+            value={media}
+            options={[
+              { value: "all", label: "All formats" },
+              { value: "movie", label: "Movies" },
+              { value: "tv", label: "Series" }
+            ]}
+            onValueChange={(value) => updateFilters({ media: value as AnimeMediaFilter, page: 1 })}
+          />
+          <div>
             <FilterSelect
-              label="Sort by"
+              label="Sort"
               value={sort}
-              options={ANIME_SORT_OPTIONS}
+              options={
+                backend === "miruro"
+                  ? [
+                      { value: "popular", label: "Most Popular" },
+                      { value: "top-rated", label: "Highest Rated" },
+                      { value: "newest", label: "Newest" },
+                      { value: "oldest", label: "Oldest" }
+                    ]
+                  : ANIME_SORT_OPTIONS
+              }
               onValueChange={(value) => {
                 if (isAnimeSort(value)) updateFilters({ sort: value, page: 1 });
               }}
             />
           </div>
+          {backend === "miruro" ? (
+            <>
+              <FilterSelect
+                label="Status"
+                value={status || "all"}
+                options={[
+                  { value: "all", label: "Any status" },
+                  { value: "RELEASING", label: "Airing" },
+                  { value: "FINISHED", label: "Finished" },
+                  { value: "NOT_YET_RELEASED", label: "Upcoming" },
+                  { value: "CANCELLED", label: "Cancelled" }
+                ]}
+                onValueChange={(value) =>
+                  updateFilters({ status: value === "all" ? "" : value, page: 1 })
+                }
+              />
+              <FilterSelect
+                label="Year"
+                value={year || "all"}
+                options={[
+                  { value: "all", label: "Any year" },
+                  ...Array.from({ length: 56 }, (_, index) => {
+                    const value = String(new Date().getFullYear() - index);
+                    return { value, label: value };
+                  })
+                ]}
+                onValueChange={(value) =>
+                  updateFilters({ year: value === "all" ? "" : value, page: 1 })
+                }
+              />
+            </>
+          ) : null}
+        </div>
 
-          <div className="space-y-1.5">
-            <p className="pl-1 text-xs font-medium text-muted-foreground">Format</p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Anime format">
-              {(
-                [
-                  ["all", "All formats"],
-                  ["movie", "Movies"],
-                  ["tv", "Series"]
-                ] as const
-              ).map(([value, label]) => (
-                <Button
-                  key={value}
-                  variant={media === value ? "default" : "outline"}
-                  aria-pressed={media === value}
-                  className="min-h-9 rounded-lg px-3"
-                  onClick={() => updateFilters({ media: value, page: 1 })}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <p className="pl-1 text-xs font-medium text-muted-foreground">Catalog</p>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-medium text-muted-foreground">Catalog</span>
             <div className="flex gap-2" role="group" aria-label="Anime catalog source">
               {(
                 [
                   ["kitsu", "Kitsu"],
                   ["anilist", "AniList"],
-                  ["jikan", "Jikan"]
+                  ["jikan", "Jikan"],
+                  ["miruro", "Miruro"]
                 ] as const
               ).map(([value, label]) => (
                 <Button
@@ -441,7 +559,7 @@ function AnimeMediaBrowsePage() {
                   className="min-h-9 rounded-lg px-3"
                   onClick={() => {
                     const nextGenres =
-                      value === "jikan"
+                      value === "jikan" || value === "miruro"
                         ? JIKAN_ANIME_GENRES
                         : value === "kitsu"
                           ? KITSU_ANIME_GENRES
@@ -490,8 +608,17 @@ function AnimeMediaBrowsePage() {
             {media !== "all" ? ` · ${media === "movie" ? "Movies" : "Series"}` : ""}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {ANIME_SORT_OPTIONS.find((option) => option.value === sort)?.label} ·{" "}
-            {backend === "anilist" ? "AniList" : backend === "jikan" ? "Jikan" : "Kitsu"}
+            {backend === "miruro" && sort === "popular"
+              ? "Most Popular"
+              : ANIME_SORT_OPTIONS.find((option) => option.value === sort)?.label}{" "}
+            ·{" "}
+            {backend === "miruro"
+              ? "Miruro"
+              : backend === "anilist"
+                ? "AniList"
+                : backend === "jikan"
+                  ? "Jikan"
+                  : "Kitsu"}
             {adult ? " · 18+" : ""}
           </p>
         </div>
@@ -523,7 +650,7 @@ function AnimeMediaBrowsePage() {
           <Pagination
             page={page}
             currentPage={paginated.currentPage}
-            totalPages={paginated.totalPages}
+            totalPages={backend === "miruro" ? undefined : paginated.totalPages}
             canGoBack={paginated.canGoBack}
             hasNextPage={paginated.hasNextPage}
             onPrevious={() => updateFilters({ page: page - 1 })}

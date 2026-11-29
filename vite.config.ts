@@ -8,6 +8,7 @@ import { fetchJikanAnimeCatalog } from "./packages/providers/src/anime/jikan/ind
 import { fetchKitsuAnimeCatalog } from "./packages/providers/src/anime/kitsu/index.ts";
 import { handleOpenSubtitlesRequest } from "./packages/providers/src/subtitles/index.ts";
 import { handleReleaseScheduleRequest } from "./packages/providers/src/api/index.ts";
+import { handleMiruroSearchRequest } from "./packages/scraper/src/proxy/pagesHandler.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
 const devDeps = Object.keys(pkg.devDependencies ?? {});
@@ -39,6 +40,18 @@ function fishyAnimeApiPlugin(apiKey: string | undefined): Plugin {
           return;
         }
 
+        const requestUrl = `http://${request.headers.host ?? "localhost"}${request.url ?? "/api/anime"}`;
+        const backend = new URL(requestUrl).searchParams.get("backend");
+        if (backend === "miruro") {
+          const result = await handleMiruroSearchRequest(
+            new Request(requestUrl, { method: request.method })
+          );
+          response.statusCode = result.status;
+          result.headers.forEach((value, key) => response.setHeader(key, value));
+          response.end(Buffer.from(await result.arrayBuffer()));
+          return;
+        }
+
         if (!apiKey) {
           response.statusCode = 500;
           response.setHeader("Content-Type", "application/json");
@@ -47,8 +60,6 @@ function fishyAnimeApiPlugin(apiKey: string | undefined): Plugin {
         }
 
         try {
-          const requestUrl = `http://${request.headers.host ?? "localhost"}${request.url ?? "/api/anime"}`;
-          const backend = new URL(requestUrl).searchParams.get("backend");
           const result =
             backend === "anilist"
               ? await fetchAnimeCatalog(requestUrl, apiKey)

@@ -1,6 +1,6 @@
 import { getLocalStorageItem, setLocalStorageItem } from "@/shared/storage/browserStorage";
 import { readEpisodeRatings, writeEpisodeRatings } from "@/shared/storage/ratingsStorage";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useUser } from "@clerk/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
@@ -88,6 +88,7 @@ interface AnimeCatalogApiResponse {
   items: ContentCard[];
   totalPages: number;
   totalResults?: number;
+  hasMore?: boolean;
 }
 type RecommendationSeedSource = "continue" | "bookmark" | "history";
 
@@ -598,9 +599,14 @@ export function usePaginatedContent(
   page = 1,
   source: "tmdb" | "imdb" | "anime" = "tmdb",
   animeMedia: AnimeMediaFilter = "all",
-  animeBackend: "anilist" | "jikan" | "kitsu" = "kitsu",
-  animeAdult = false
+  animeBackend: "anilist" | "jikan" | "kitsu" | "miruro" = "kitsu",
+  animeAdult = false,
+  animeQuery = "",
+  animeStatus = "",
+  animeYear = "",
+  animeTag = ""
 ): BrowsePageResult {
+  const deferredAnimeQuery = useDeferredValue(animeQuery);
   const [result, setResult] = useState<BrowsePageResult>({
     items: [],
     currentPage: page,
@@ -630,9 +636,13 @@ export function usePaginatedContent(
           sort: sortBy as AnimeSort,
           backend: animeBackend,
           adult: animeAdult,
+          query: deferredAnimeQuery,
+          status: animeStatus,
+          year: animeYear,
+          tag: animeTag,
           signal: controller.signal
         });
-        return { items: data.items, totalPages: data.totalPages, totalResults: data.totalResults };
+        return data;
       }
       if (source === "imdb") {
         const options = {
@@ -698,7 +708,7 @@ export function usePaginatedContent(
             currentPage: page,
             totalPages: data.totalPages,
             totalCount: data.totalResults,
-            hasNextPage: page < data.totalPages,
+            hasNextPage: data.hasMore ?? (data.totalPages !== undefined && page < data.totalPages),
             canGoBack: page > 1,
             isLoading: false
           });
@@ -715,7 +725,21 @@ export function usePaginatedContent(
           }));
       });
     return () => controller.abort();
-  }, [animeAdult, animeBackend, animeMedia, genre, limit, page, sortBy, source, type]);
+  }, [
+    animeAdult,
+    animeBackend,
+    animeMedia,
+    animeStatus,
+    animeTag,
+    animeYear,
+    deferredAnimeQuery,
+    genre,
+    limit,
+    page,
+    sortBy,
+    source,
+    type
+  ]);
   return result;
 }
 
@@ -728,26 +752,26 @@ function parseAnimeCatalogResponse(value: unknown): AnimeCatalogApiResponse {
     throw new Error("Invalid Anime catalog response");
   const items = value.items.flatMap((item): ContentCard[] => {
     if (!isRecord(item)) return [];
-    const { type, tmdbId, title, posterUrl, year } = item;
+    const { type, tmdbId, catalogId, title, posterUrl, year } = item;
     if (
       (type !== "movie" && type !== "tv") ||
-      typeof tmdbId !== "string" ||
+      (typeof tmdbId !== "string" && typeof catalogId !== "string") ||
       typeof title !== "string" ||
-      typeof posterUrl !== "string" ||
-      typeof year !== "number"
+      typeof posterUrl !== "string"
     )
       return [];
+    const stableId = typeof tmdbId === "string" ? tmdbId : (catalogId as string);
     return [
       {
-        _id: makeContentId(type, tmdbId),
+        _id: makeContentId(type, stableId),
         title,
         type,
         genre: Array.isArray(item.genre)
           ? item.genre.filter((value): value is string => typeof value === "string")
           : [],
-        year,
+        year: typeof year === "number" ? year : undefined,
         posterUrl,
-        tmdbId,
+        tmdbId: typeof tmdbId === "string" ? tmdbId : undefined,
         voteAverage: typeof item.voteAverage === "number" ? item.voteAverage : undefined,
         releaseDate: typeof item.releaseDate === "string" ? item.releaseDate : undefined,
         popularity: typeof item.popularity === "number" ? item.popularity : undefined,
@@ -755,10 +779,18 @@ function parseAnimeCatalogResponse(value: unknown): AnimeCatalogApiResponse {
       }
     ];
   });
+  const seen = new Set<string>();
+  const uniqueItems = items.filter((item) => {
+    const key = `${item.type}:${item.tmdbId ?? item._id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return {
-    items,
+    items: uniqueItems,
     totalPages: typeof value.totalPages === "number" ? value.totalPages : 1,
-    totalResults: typeof value.totalResults === "number" ? value.totalResults : items.length
+    totalResults: typeof value.totalResults === "number" ? value.totalResults : items.length,
+    hasMore: value.hasMore === true,
   };
 }
 
@@ -767,8 +799,12 @@ async function fetchAnimeCatalogPage(args: {
   media: AnimeMediaFilter;
   page: number;
   sort: AnimeSort;
-  backend?: "anilist" | "jikan" | "kitsu";
+  backend?: "anilist" | "jikan" | "kitsu" | "miruro";
   adult?: boolean;
+  query?: string;
+  status?: string;
+  year?: string;
+  tag?: string;
   signal: AbortSignal;
 }): Promise<AnimeCatalogApiResponse> {
   const params = new URLSearchParams({
@@ -778,7 +814,11 @@ async function fetchAnimeCatalogPage(args: {
   });
   if (args.backend && args.backend !== "kitsu") params.set("backend", args.backend);
   if (args.adult) params.set("adult", "1");
+  if (args.status) params.set("status", args.status);
+  if (args.year) params.set("year", args.year);
+  if (args.tag) params.set("tag", args.tag);
   if (args.genre) params.set("genre", args.genre);
+  if (args.query?.trim()) params.set("q", args.query.trim());
   const response = await fetch(`/api/anime?${params}`, { signal: args.signal });
   if (!response.ok) throw new Error(`Anime catalog failed (${response.status})`);
   return parseAnimeCatalogResponse(await response.json());

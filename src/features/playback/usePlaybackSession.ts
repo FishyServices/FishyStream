@@ -235,7 +235,7 @@ export function usePlaybackSession({
         currentSeasonData !== null &&
         currentSeasonData.seasonNumber !== season;
 
-      if (!content.imdbId && !content.tmdbId) {
+      if (!content.imdbId && !content.tmdbId && !content.anilistId) {
         setError("No video ID available for this content");
         setLoading(false);
         return;
