@@ -3,7 +3,6 @@ import {
   type AppSettings,
   type BookmarkSort,
   type BookmarkView,
-  type EpisodeListLayout,
   type ThemePreference,
   type AnimeLanguagePreference,
   type ContentLanguagePreference
@@ -25,7 +24,6 @@ const BOOKMARK_SORTS = [
   "title-za"
 ] satisfies readonly BookmarkSort[];
 const BOOKMARK_VIEWS = ["grid", "list"] satisfies readonly BookmarkView[];
-const EPISODE_LIST_LAYOUTS = ["auto", "grid", "list"] satisfies readonly EpisodeListLayout[];
 const ANIME_LANGUAGES = ["sub", "dub"] satisfies readonly AnimeLanguagePreference[];
 const CONTENT_LANGUAGES = ["en-US", "ja-JP"] satisfies readonly ContentLanguagePreference[];
 const PROVIDERS = ["auto", ...STREAM_PROVIDERS.map(({ key }) => key)] satisfies readonly (
@@ -88,11 +86,6 @@ export function parseAppSettings(value: unknown): AppSettings {
     pauseWatchHistory: chooseBoolean(
       value.pauseWatchHistory,
       DEFAULT_APP_SETTINGS.pauseWatchHistory
-    ),
-    episodeListLayout: choose(
-      value.episodeListLayout,
-      EPISODE_LIST_LAYOUTS,
-      DEFAULT_APP_SETTINGS.episodeListLayout
     ),
     completionThreshold:
       typeof value.completionThreshold === "number" && Number.isFinite(value.completionThreshold)

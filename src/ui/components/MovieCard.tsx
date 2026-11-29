@@ -158,7 +158,8 @@ export function MovieCard({
         tmdbId,
         genre: content.genre,
         year: content.year,
-        voteAverage: content.voteAverage
+        voteAverage: content.voteAverage,
+        isAnime: content.genre?.some((genre) => genre.toLowerCase() === "animation")
       };
       await toggleBookmark(bookmarkContentId, snapshot);
       toast.success(isInBookmark ? "Removed from Bookmarks" : "Added to Bookmarks");

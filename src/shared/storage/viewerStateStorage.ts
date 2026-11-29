@@ -15,6 +15,9 @@ export type LocalContentSnapshot = {
   year?: number;
   voteAverage?: number;
   bookmarkFolder?: string;
+  anilistId?: string;
+  malId?: number;
+  isAnime?: boolean;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -32,7 +35,10 @@ function isLocalContentSnapshot(value: unknown): value is LocalContentSnapshot {
       (Array.isArray(value.genre) && value.genre.every((genre) => typeof genre === "string"))) &&
     (value.year === undefined || typeof value.year === "number") &&
     (value.voteAverage === undefined || typeof value.voteAverage === "number") &&
-    (value.bookmarkFolder === undefined || typeof value.bookmarkFolder === "string")
+    (value.bookmarkFolder === undefined || typeof value.bookmarkFolder === "string") &&
+    (value.anilistId === undefined || typeof value.anilistId === "string") &&
+    (value.malId === undefined || typeof value.malId === "number") &&
+    (value.isAnime === undefined || typeof value.isAnime === "boolean")
   );
 }
 
@@ -384,4 +390,7 @@ export function getCustomFolders(userId: string = "guest"): string[] {
 
 export function setCustomFolders(userId: string = "guest", folders: string[]) {
   writeJson(customFoldersKey(userId), folders);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("fishystream:bookmark-folders-changed"));
+  }
 }

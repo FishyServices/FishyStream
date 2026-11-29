@@ -65,6 +65,9 @@ export interface BookmarkGridItem {
   genre?: string[];
   year?: number;
   voteAverage?: number;
+  anilistId?: string;
+  malId?: number;
+  isAnime?: boolean;
 }
 
 export interface WatchHistoryItemMeta extends ContentCard {

@@ -2,7 +2,16 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { getOneFrom, getOrThrow } from "convex-helpers/server/relationships";
 import { viewerMutation, viewerQuery } from "../../lib/auth";
-import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx
+} from "../../_generated/server";
+import { internal } from "../../_generated/api";
+import { getAniListMediaById, resolveAniListId } from "@fishy/providers/anime/anilist";
+import { createTMDBClient } from "@fishy/providers/metadata/tmdb";
 import {
   fromImageWire,
   parseContentId,
@@ -12,6 +21,24 @@ import {
 
 const folderNameValidator = v.string();
 const MAX_SCAN_ROWS = 300;
+
+function isAniListRateLimit(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (("status" in error && error.status === 429) ||
+      /\b429\b|too many requests/iu.test(error.message))
+  );
+}
+
+async function withAniListRateLimitRetry<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (!isAniListRateLimit(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 60_000));
+    return request();
+  }
+}
 
 function normalizeFolderName(raw: string) {
   return raw.trim().replace(/\s+/g, " ");
@@ -51,7 +78,13 @@ function locateContent(ctx: QueryCtx, contentId: string) {
 
 function buildGridItem(
   entry: { contentId: string; folder?: string },
-  content: { title: string; posterUrl: string }
+  content: {
+    title: string;
+    posterUrl: string;
+    anilistId?: string;
+    malId?: number;
+    isAnime?: boolean;
+  }
 ) {
   const parsed = parseContentId(entry.contentId);
   return {
@@ -60,7 +93,10 @@ function buildGridItem(
     type: parsed?.type || "movie",
     posterUrl: fromImageWire(content.posterUrl),
     tmdbId: parsed?.tmdbId || "",
-    bookmarkFolder: entry.folder
+    bookmarkFolder: entry.folder,
+    anilistId: content.anilistId,
+    malId: content.malId,
+    isAnime: content.isAnime
   };
 }
 
@@ -405,6 +441,9 @@ export const toggleBookmarkEntry = viewerMutation({
     contentId: v.string(),
     title: v.string(),
     posterUrl: v.string(),
+    anilistId: v.optional(v.string()),
+    malId: v.optional(v.number()),
+    isAnime: v.optional(v.boolean()),
     inBookmark: v.boolean()
   },
   handler: async (ctx, args) => {
@@ -430,10 +469,25 @@ export const toggleBookmarkEntry = viewerMutation({
       await ctx.db.insert("bookmarkContent", {
         contentId: args.contentId,
         title: args.title,
-        posterUrl: wirePoster
+        posterUrl: wirePoster,
+        anilistId: args.anilistId,
+        malId: args.malId,
+        isAnime: args.isAnime
       });
-    } else if (content.title !== args.title || content.posterUrl !== wirePoster) {
-      await ctx.db.patch(content._id, { title: args.title, posterUrl: wirePoster });
+    } else {
+      const patch: {
+        title?: string;
+        posterUrl?: string;
+        anilistId?: string;
+        malId?: number;
+        isAnime?: boolean;
+      } = {};
+      if (content.title !== args.title) patch.title = args.title;
+      if (content.posterUrl !== wirePoster) patch.posterUrl = wirePoster;
+      if (args.anilistId && content.anilistId !== args.anilistId) patch.anilistId = args.anilistId;
+      if (args.malId && content.malId !== args.malId) patch.malId = args.malId;
+      if (args.isAnime && !content.isAnime) patch.isAnime = true;
+      if (Object.keys(patch).length > 0) await ctx.db.patch(content._id, patch);
     }
     await ctx.db.insert("bookmark", {
       clerkUserId: ctx.viewerId,
@@ -441,6 +495,137 @@ export const toggleBookmarkEntry = viewerMutation({
       addedAt: Date.now()
     });
     await addContentId(ctx, ctx.viewerId, args.contentId);
+  }
+});
+
+export const setBookmarkExternalIds = viewerMutation({
+  args: {
+    contentId: v.string(),
+    anilistId: v.optional(v.string()),
+    malId: v.optional(v.number()),
+    isAnime: v.optional(v.boolean())
+  },
+  handler: async (ctx, args) => {
+    const entry = await locateEntry(ctx, ctx.viewerId, args.contentId);
+    if (!entry) return;
+    const content = await locateContent(ctx, args.contentId);
+    if (!content) return;
+    const patch: { anilistId?: string; malId?: number; isAnime?: boolean } = {};
+    if (args.anilistId) patch.anilistId = args.anilistId;
+    if (args.malId) patch.malId = args.malId;
+    if (args.isAnime) patch.isAnime = true;
+    if (Object.keys(patch).length > 0) await ctx.db.patch(content._id, patch);
+  }
+});
+
+export const listBookmarksMissingAnimeIds = internalQuery({
+  args: { clerkUserId: v.string() },
+  handler: async (ctx, { clerkUserId }) => {
+    const entries = await ctx.db
+      .query("bookmark")
+      .withIndex("by_clerk_added", (q) => q.eq("clerkUserId", clerkUserId))
+      .collect();
+    const output = [];
+    for (const entry of entries) {
+      const content = await locateContent(ctx, entry.contentId);
+      if (content && (!content.anilistId || !content.malId)) {
+        output.push({
+          contentId: entry.contentId,
+          title: content.title,
+          anilistId: content.anilistId,
+          type: parseContentId(entry.contentId)?.type ?? "tv",
+          tmdbId: parseContentId(entry.contentId)?.tmdbId,
+          isAnime: content.isAnime
+        });
+      }
+    }
+    return output;
+  }
+});
+
+export const saveResolvedAnimeBookmarkIds = internalMutation({
+  args: {
+    contentId: v.string(),
+    anilistId: v.optional(v.string()),
+    malId: v.optional(v.number()),
+    isAnime: v.boolean()
+  },
+  handler: async (ctx, args) => {
+    const content = await locateContent(ctx, args.contentId);
+    if (!content) return;
+    const patch: { anilistId?: string; malId?: number; isAnime?: boolean } = {};
+    if (args.isAnime && !content.isAnime) patch.isAnime = true;
+    if (!content.anilistId && args.anilistId) patch.anilistId = args.anilistId;
+    if (!content.malId && args.malId) patch.malId = args.malId;
+    if (Object.keys(patch).length > 0) await ctx.db.patch(content._id, patch);
+  }
+});
+
+export const populateAnimeBookmarkIds = action({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Authentication required");
+    const bookmarks = await ctx.runQuery(
+      internal.domains.bookmark.bookmark.listBookmarksMissingAnimeIds,
+      { clerkUserId: identity.subject }
+    );
+    const tmdb = createTMDBClient();
+    let updated = 0;
+    let skipped = 0;
+    let ignored = 0;
+    let cursor = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(3, bookmarks.length) }, async () => {
+        while (cursor < bookmarks.length) {
+          const bookmark = bookmarks[cursor++];
+          if (!bookmark) continue;
+          try {
+            let title = bookmark.title;
+            let year: number | undefined;
+            let isAnime = bookmark.isAnime === true;
+            if (!isAnime && bookmark.tmdbId) {
+              const detail = await tmdb.fullDetail(bookmark.tmdbId, bookmark.type);
+              isAnime =
+                detail?.genre.some((genre) => genre.toLowerCase() === "animation") === true &&
+                detail.originalLanguage === "ja";
+              if (isAnime && detail) {
+                title = detail.title;
+                year = detail.year;
+              }
+            }
+            if (!isAnime) {
+              ignored += 1;
+              continue;
+            }
+            const anilistId =
+              bookmark.anilistId ??
+              (await withAniListRateLimitRetry(() =>
+                resolveAniListId({ title, mediaType: bookmark.type, season: 1, year })
+              ));
+            if (!anilistId) {
+              skipped += 1;
+              continue;
+            }
+            const media = await withAniListRateLimitRetry(() => getAniListMediaById(anilistId));
+            if (!media) {
+              skipped += 1;
+              continue;
+            }
+            await ctx.runMutation(internal.domains.bookmark.bookmark.saveResolvedAnimeBookmarkIds, {
+              contentId: bookmark.contentId,
+              anilistId: String(media.id),
+              malId: media.idMal ?? undefined,
+              isAnime: true
+            });
+            updated += 1;
+          } catch {
+            skipped += 1;
+          }
+        }
+      })
+    );
+    return { updated, skipped, ignored };
   }
 });
 

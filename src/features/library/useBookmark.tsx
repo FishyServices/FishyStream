@@ -12,6 +12,7 @@ import { useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/
 import { useUser } from "@clerk/react";
 import { api } from "../../../convex/_generated/api";
 import { parseContentId, type ContentId, type BookmarkGridItem } from "@content/contentMetadata";
+import { getAniListMediaById, resolveAniListId } from "@fishy/providers/anime/anilist";
 import { guestBookmarkPersistence, listGuestBookmark } from "./persistence";
 import {
   getBookmarkIds,
@@ -114,6 +115,9 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
           contentId,
           title: snapshot.title,
           posterUrl: snapshot.posterUrl,
+          anilistId: snapshot.anilistId,
+          malId: snapshot.malId,
+          isAnime: snapshot.isAnime,
           inBookmark: true
         }).catch(() => undefined);
       })
@@ -138,15 +142,43 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
     async (contentId: ContentId, snapshot: BookmarkSnapshot) => {
       const before = idsSnapshotRef.current;
       const alreadySaved = before.has(contentId);
+      const isAnime =
+        snapshot.isAnime || snapshot.genre?.some((genre) => genre.toLowerCase() === "animation");
       const after = new Set(before);
       if (alreadySaved) after.delete(contentId);
       else after.add(contentId);
       const opId = ++pendingOpRef.current;
       applyIds(after);
 
+      let savedSnapshot = isAnime ? { ...snapshot, isAnime: true } : snapshot;
+      if (!alreadySaved && isAnime && (!snapshot.anilistId || !snapshot.malId)) {
+        try {
+          const anilistId =
+            snapshot.anilistId ??
+            (await resolveAniListId({
+              title: snapshot.title,
+              mediaType: snapshot.type,
+              season: 1,
+              year: snapshot.year
+            }));
+          const media = anilistId ? await getAniListMediaById(anilistId) : null;
+          if (media) {
+            savedSnapshot = {
+              ...snapshot,
+              isAnime: true,
+              anilistId: snapshot.anilistId ?? String(media.id),
+              malId: snapshot.malId ?? media.idMal ?? undefined
+            };
+          } else {
+            savedSnapshot = { ...snapshot, isAnime: true };
+          }
+        } catch {
+          savedSnapshot = { ...snapshot, isAnime: true };
+        }
+      }
       if (!user) {
         if (alreadySaved) eraseFromGuestStore([contentId]);
-        else writeToGuestStore(contentId, snapshot);
+        else writeToGuestStore(contentId, savedSnapshot);
         setBookmarkIds([...after]);
         return;
       }
@@ -154,14 +186,17 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
       const previousCache = getBookmarkCache(user.id);
       const nextSnapshots = { ...previousCache.snapshots };
       if (alreadySaved) delete nextSnapshots[contentId];
-      else nextSnapshots[contentId] = snapshot;
+      else nextSnapshots[contentId] = savedSnapshot;
       updateUserCache(user.id, after, nextSnapshots);
 
       try {
         await toggleEntry({
           contentId,
-          title: snapshot.title,
-          posterUrl: snapshot.posterUrl,
+          title: savedSnapshot.title,
+          posterUrl: savedSnapshot.posterUrl,
+          anilistId: savedSnapshot.anilistId,
+          malId: savedSnapshot.malId,
+          isAnime: savedSnapshot.isAnime || isAnime,
           inBookmark: !alreadySaved
         });
       } catch (error) {
@@ -236,6 +271,35 @@ export function useCheckBookmarkStatus(contentIds: string[]): Record<string, boo
 
 export function useToggleBookmark() {
   return useBookmarkApi().save;
+}
+
+export function useSaveBookmarkExternalIds() {
+  const { user } = useUser();
+  const setExternalIds = useMutation(api.domains.bookmark.bookmark.setBookmarkExternalIds);
+  return useCallback(
+    async (contentId: ContentId, snapshot: BookmarkSnapshot) => {
+      if (!user) {
+        const snapshots = getBookmarkSnapshots();
+        if (snapshots[contentId]) {
+          snapshots[contentId] = {
+            ...snapshots[contentId],
+            anilistId: snapshot.anilistId ?? snapshots[contentId].anilistId,
+            malId: snapshot.malId ?? snapshots[contentId].malId,
+            isAnime: snapshot.isAnime ?? snapshots[contentId].isAnime
+          };
+          setBookmarkSnapshots(snapshots);
+        }
+        return;
+      }
+      await setExternalIds({
+        contentId,
+        anilistId: snapshot.anilistId,
+        malId: snapshot.malId,
+        isAnime: snapshot.isAnime
+      });
+    },
+    [setExternalIds, user]
+  );
 }
 
 export function useBookmarkContentIds(): ContentId[] {
