@@ -47,12 +47,13 @@ async function findTmdbMatch(
         apiKey,
         fetcher
       ).catch(() => null);
-      const match = response?.results?.find((result) => {
-        if (!result.id) return false;
-        return [result.title, result.original_title, result.name, result.original_name]
-          .filter((value): value is string => typeof value === "string")
-          .some((value) => normalizedTitles.has(normalizeTitle(value)));
-      }) ?? response?.results?.find((result) => typeof result.id === "number");
+      const match =
+        response?.results?.find((result) => {
+          if (!result.id) return false;
+          return [result.title, result.original_title, result.name, result.original_name]
+            .filter((value): value is string => typeof value === "string")
+            .some((value) => normalizedTitles.has(normalizeTitle(value)));
+        }) ?? response?.results?.find((result) => typeof result.id === "number");
       if (match) return match;
     }
   }
@@ -70,10 +71,10 @@ export async function fetchKitsuAnimeCatalog(
 ): Promise<AnimeCatalogResult> {
   const filters = parseFilters(requestUrl);
   const client = createKitsuClient(createKitsuRequest(fetcher));
-  const sourceOffsets =
-    filters.page === 1
-      ? [0, 40]
-      : [20 + (filters.page - 1) * CATALOG_PAGE_SIZE, 40 + (filters.page - 1) * CATALOG_PAGE_SIZE];
+  const sourceOffsets = [
+    (filters.page - 1) * CATALOG_PAGE_SIZE,
+    (filters.page - 1) * CATALOG_PAGE_SIZE + KITSU_SOURCE_PAGE_SIZE
+  ];
   const sourcePages = await Promise.all(
     sourceOffsets.map((offset) =>
       client.searchAnime(filters.query, {
@@ -156,10 +157,7 @@ export async function fetchKitsuAnimeCatalog(
   return {
     items,
     page: filters.page,
-    totalPages: Math.max(
-      1,
-      Math.ceil(Math.max(0, totalResults - KITSU_SOURCE_PAGE_SIZE) / CATALOG_PAGE_SIZE)
-    ),
+    totalPages: Math.max(1, Math.ceil(totalResults / CATALOG_PAGE_SIZE)),
     totalResults
   };
 }
