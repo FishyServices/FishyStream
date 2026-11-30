@@ -710,9 +710,15 @@ export function usePlaybackSession({
   const reportPlaybackEvent = useCallback(
     ({ event, currentTime, duration, progress, completed }: PlaybackEvent) => {
       const previousSample = lastStoredProgressSampleRef.current;
-      const resolvedCurrentTime =
-        currentTime ?? previousSample?.currentTime ?? lastSyncedPositionRef.current;
       const resolvedDuration = duration ?? previousSample?.duration ?? 0;
+      const ended = completed || event === "ended";
+      const resolvedCurrentTime =
+        currentTime ??
+        (ended && resolvedDuration > 0
+          ? resolvedDuration
+          : progress !== undefined && resolvedDuration > 0
+            ? (clampProgress(progress) / 100) * resolvedDuration
+            : (previousSample?.currentTime ?? lastSyncedPositionRef.current));
       const nextProgress = clampProgress(
         progress ?? calculateProgress(resolvedCurrentTime, resolvedDuration)
       );

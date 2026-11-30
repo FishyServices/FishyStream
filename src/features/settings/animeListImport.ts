@@ -355,6 +355,7 @@ function escapeXml(value: string): string {
 
 export function createAnimeListExports(
   bookmarks: Array<{
+    contentId: string;
     title: string;
     type: ContentType;
     tmdbId?: string;
@@ -362,9 +363,23 @@ export function createAnimeListExports(
     bookmarkFolder?: string;
     anilistId?: string;
     malId?: number;
-  }>
+    isAnime?: boolean;
+  }>,
+  progressEntries: Array<{
+    contentId: string;
+    episodeNumber?: number;
+    seasonNumber?: number;
+    durationSeconds: number;
+  }> = []
 ): AnimeListExport {
-  const animeBookmarks = bookmarks.filter((bookmark) => bookmark.tmdbId && bookmark.title.trim());
+  const animeBookmarks = bookmarks.filter(
+    (bookmark) =>
+      bookmark.tmdbId &&
+      bookmark.title.trim() &&
+      (bookmark.isAnime === true ||
+        positiveInteger(bookmark.anilistId) !== null ||
+        positiveInteger(bookmark.malId) !== null)
+  );
   const lists = new Map<
     string,
     Array<{
@@ -381,6 +396,17 @@ export function createAnimeListExports(
   >();
   const malEntries: string[] = [];
   let unmatched = 0;
+  const watchedEpisodesByContent = new Map<string, number>();
+  for (const entry of progressEntries) {
+    if (!Number.isSafeInteger(entry.episodeNumber) || (entry.episodeNumber ?? 0) < 1) {
+      continue;
+    }
+    watchedEpisodesByContent.set(
+      entry.contentId,
+      Math.max(watchedEpisodesByContent.get(entry.contentId) ?? 0, entry.episodeNumber!)
+    );
+  }
+  const watchedEpisodesByMalId = new Map<number, { watchedEpisodes: number; status: string }>();
   for (const bookmark of animeBookmarks) {
     const anilistId = positiveInteger(bookmark.anilistId);
     const malId = positiveInteger(bookmark.malId);
@@ -407,11 +433,34 @@ export function createAnimeListExports(
     }
     if (malId !== null) {
       const malStatus = status === "COMPLETED" ? "Completed" : "Watching";
-      malEntries.push(
-        `<anime><series_animedb_id>${malId}</series_animedb_id><my_watched_episodes>0</my_watched_episodes><my_start_date>0000-00-00</my_start_date><my_finish_date>0000-00-00</my_finish_date><my_score>0</my_score><my_status>${malStatus}</my_status><my_comments/><my_times_watched>0</my_times_watched><my_rewatching>0</my_rewatching><my_rewatching_ep>0</my_rewatching_ep><update_on_import>1</update_on_import></anime>`
-      );
+      const existingMalEntry = watchedEpisodesByMalId.get(malId);
+      watchedEpisodesByMalId.set(malId, {
+        watchedEpisodes:
+          (existingMalEntry?.watchedEpisodes ?? 0) +
+          (watchedEpisodesByContent.get(bookmark.contentId) ?? 0),
+        status:
+          existingMalEntry?.status === "Completed" || malStatus === "Completed"
+            ? "Completed"
+            : "Watching"
+      });
     }
   }
+  for (const [malId, entry] of watchedEpisodesByMalId) {
+    malEntries.push(
+      `<anime><series_animedb_id>${malId}</series_animedb_id><my_watched_episodes>${entry.watchedEpisodes}</my_watched_episodes><my_start_date>0000-00-00</my_start_date><my_finish_date>0000-00-00</my_finish_date><my_score>0</my_score><my_status>${entry.status}</my_status><my_comments/><my_times_watched>0</my_times_watched><my_rewatching>0</my_rewatching><my_rewatching_ep>0</my_rewatching_ep><update_on_import>1</update_on_import></anime>`
+    );
+  }
+  const completedCount = [...watchedEpisodesByMalId.values()].filter(
+    (entry) => entry.status === "Completed"
+  ).length;
+  const watchingCount = watchedEpisodesByMalId.size - completedCount;
+  const myInfo =
+    `<myinfo><user_export_type>1</user_export_type>` +
+    `<user_total_anime>${watchedEpisodesByMalId.size}</user_total_anime>` +
+    `<user_total_watching>${watchingCount}</user_total_watching>` +
+    `<user_total_completed>${completedCount}</user_total_completed>` +
+    `<user_total_onhold>0</user_total_onhold><user_total_dropped>0</user_total_dropped>` +
+    `<user_total_plantowatch>0</user_total_plantowatch></myinfo>`;
   const anilist = {
     data: {
       MediaListCollection: {
@@ -426,7 +475,7 @@ export function createAnimeListExports(
   };
   return {
     anilist,
-    myanimelist: `<?xml version="1.0" encoding="UTF-8"?>\n<myanimelist>${malEntries.join("")}</myanimelist>`,
+    myanimelist: `<?xml version="1.0" encoding="UTF-8"?>\n<myanimelist>${myInfo}${malEntries.join("")}</myanimelist>`,
     unmatched
   };
 }

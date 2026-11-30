@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { useUser } from "@clerk/react";
 import type { ContentId } from "@content/contentMetadata";
 import {
@@ -343,6 +343,7 @@ function ProviderSelect({ value, onChange }: { value: string; onChange: (value: 
 export function SettingsPage() {
   const { settings, updateSetting, resetSettings } = useAppSettings();
   const { isSignedIn, user } = useUser();
+  const convex = useConvex();
   const clearRemoteHistory = useClearWatchHistory();
   const localProgress = useWatchProgressContext();
   const bookmarkIds = useBookmarkContentIds();
@@ -399,6 +400,47 @@ export function SettingsPage() {
     else navigate("/");
   };
 
+  const getAnimeExportProgress = async () => {
+    const progressByContent = new Map<
+      string,
+      {
+        contentId: string;
+        positionSeconds: number;
+        durationSeconds: number;
+        episodeNumber?: number;
+        seasonNumber?: number;
+        completed: boolean;
+        watchedAt: number;
+      }
+    >();
+    for (const entry of getWatchProgressStore()?.entries ?? []) {
+      progressByContent.set(entry.contentId, {
+        contentId: entry.contentId,
+        positionSeconds: entry.positionSeconds,
+        durationSeconds: entry.durationSeconds,
+        episodeNumber: entry.episodeNumber,
+        seasonNumber: entry.seasonNumber,
+        completed: entry.completed,
+        watchedAt: entry.clientUpdatedAt
+      });
+    }
+    if (isSignedIn && user) {
+      const remoteEntries = await convex.query(
+        api.domains.history.watchHistory.listAllWatchProgressEntries,
+        {}
+      );
+      for (const entry of remoteEntries) {
+        const existing = progressByContent.get(entry.contentId);
+        const latest = !existing || entry.watchedAt >= existing.watchedAt ? entry : existing;
+        progressByContent.set(entry.contentId, {
+          ...latest,
+          watchedAt: Math.max(existing?.watchedAt ?? 0, entry.watchedAt)
+        });
+      }
+    }
+    return [...progressByContent.values()];
+  };
+
   const exportData = async () => {
     if (exportingCompleteFile || allBookmarks.isLoading) return;
     setExportingCompleteFile(true);
@@ -418,7 +460,10 @@ export function SettingsPage() {
         progress: getWatchProgressStore(),
         libraryStorage
       };
-      const animeLists = createAnimeListExports(allBookmarks.items);
+      const animeLists = createAnimeListExports(
+        allBookmarks.items.map((item) => ({ ...item, contentId: item._id })),
+        await getAnimeExportProgress()
+      );
       const completeFile = createCombinedBackup(backup, animeLists);
       saveBackupFile(completeFile);
       toast.success(
@@ -437,7 +482,10 @@ export function SettingsPage() {
     if (exportingListFormat || allBookmarks.isLoading) return;
     setExportingListFormat(format);
     try {
-      const lists = createAnimeListExports(allBookmarks.items);
+      const lists = createAnimeListExports(
+        allBookmarks.items.map((item) => ({ ...item, contentId: item._id })),
+        await getAnimeExportProgress()
+      );
       const date = new Date().toISOString().slice(0, 10);
       if (format === "anilist") {
         saveTextFile(

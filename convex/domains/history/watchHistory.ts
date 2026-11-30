@@ -91,6 +91,14 @@ export const listWatchProgressEntries = viewerQuery({
   }
 });
 
+export const listAllWatchProgressEntries = viewerQuery({
+  args: {},
+  handler: async (ctx, {}): Promise<WatchProgressEntryMeta[]> => {
+    const rows = await historyQuery(ctx, ctx.viewerId).collect();
+    return compact(rows.map(toProgressEntry));
+  }
+});
+
 export const removeWatchHistoryEntry = viewerMutation({
   args: { contentId: v.string() },
   handler: async (ctx, { contentId }): Promise<boolean> => {
