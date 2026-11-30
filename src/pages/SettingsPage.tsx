@@ -358,9 +358,6 @@ export function SettingsPage() {
   );
   const removeAccount = useMutation(api.domains.accounts.animeAccounts.remove);
   const setAccountSync = useMutation(api.domains.accounts.animeAccounts.setSyncEnabled);
-  const populateAnimeBookmarkIds = useAction(
-    api.domains.bookmark.bookmark.populateAnimeBookmarkIds
-  );
   const finishAniListConnection = useAction(
     api.domains.accounts.animeAccounts.finishAniListConnection
   );
@@ -389,7 +386,6 @@ export function SettingsPage() {
   const [importingAnimeFile, setImportingAnimeFile] = useState(false);
   const [exportingCompleteFile, setExportingCompleteFile] = useState(false);
   const [exportingListFormat, setExportingListFormat] = useState<AnimeListFormat | null>(null);
-  const [populatingAnimeIds, setPopulatingAnimeIds] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -461,25 +457,6 @@ export function SettingsPage() {
       toast.error(error instanceof Error ? error.message : "Could not export this anime list");
     } finally {
       setExportingListFormat(null);
-    }
-  };
-
-  const fillAnimeBookmarkIds = async () => {
-    if (!isSignedIn || populatingAnimeIds) return;
-    setPopulatingAnimeIds(true);
-    try {
-      const result = await populateAnimeBookmarkIds({});
-      const message =
-        result.skipped > 0
-          ? `Saved IDs for ${result.updated} anime; ${result.skipped} anime could not be matched`
-          : `Saved IDs for ${result.updated} anime`;
-      toast.success(
-        result.ignored > 0 ? `${message}. Ignored ${result.ignored} non-anime titles.` : message
-      );
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update anime IDs");
-    } finally {
-      setPopulatingAnimeIds(false);
     }
   };
 
@@ -917,29 +894,6 @@ export function SettingsPage() {
               Restore defaults
             </Button>
           </div>
-        </div>
-      </SectionSurface>
-
-      <SectionSurface>
-        <h2 className="text-sm font-semibold">Anime list IDs</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Save AniList and MyAnimeList IDs for anime already in your library. New anime bookmarks
-          will be checked automatically.
-        </p>
-        <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <p className="text-xs text-muted-foreground">
-            {isSignedIn
-              ? "This fills missing IDs in your FishyStream database."
-              : "Sign in to fill IDs for anime already in your database."}
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => void fillAnimeBookmarkIds()}
-            disabled={!isSignedIn || populatingAnimeIds}
-          >
-            <Database className="mr-2 h-4 w-4" />
-            {populatingAnimeIds ? "Saving anime IDs…" : "Fill missing IDs"}
-          </Button>
         </div>
       </SectionSurface>
 
