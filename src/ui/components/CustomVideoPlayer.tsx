@@ -190,6 +190,21 @@ function getSubtitleFormat(url: string): SubtitleFormat {
   return extension === "srt" || extension === "ass" ? extension : "vtt";
 }
 
+function sanitizeSubtitleMarkup(subtitles: string): string {
+  const decodedFormattingTags = subtitles.replace(
+    /(?:&lt;|&#0*60;|&#x0*3c;)(\/?(?:b|i|u))(?:&gt;|&#0*62;|&#x0*3e;)/gi,
+    (_tag, formattingTag: string) => `<${formattingTag.toLowerCase()}>`
+  );
+
+  return decodedFormattingTags.replace(/<\/?([a-z][a-z0-9]*)\b[^>]*>/gi, (tag, name: string) => {
+    const normalizedName = name.toLowerCase();
+    if (["b", "i", "u", "ruby", "rt"].includes(normalizedName)) {
+      return tag.startsWith("</") ? `</${normalizedName}>` : `<${normalizedName}>`;
+    }
+    return tag.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  });
+}
+
 function applySubtitleOffsetWhenAvailable(player: Artplayer, offset: number): void {
   if (!player.subtitle.textTrack?.cues?.length) return;
   player.subtitleOffset = offset;
@@ -958,6 +973,10 @@ export function CustomVideoPlayer({
           id: `${content._id}:${tvTarget.season}:${tvTarget.episode}`,
           poster: content.posterUrl,
           theme: "var(--color-primary)",
+          subtitle: {
+            escape: false,
+            onVttLoad: sanitizeSubtitleMarkup
+          },
           volume: 0.8,
           autoplay: autoPlayOnOpen,
           autoOrientation: true,
