@@ -184,10 +184,10 @@ export async function handleMiruroSearchRequest(request: Request) {
     return Response.json(
       {
         items,
-      totalPages: typeof root.nextCursor === "string" && root.nextCursor ? page + 1 : page,
+        totalPages: typeof root.nextCursor === "string" && root.nextCursor ? page + 1 : page,
         totalResults: typeof root.totalCount === "number" ? root.totalCount : items.length,
         hasMore: root.hasMore === true,
-      nextCursor: undefined
+        nextCursor: undefined
       },
       { headers: { "Cache-Control": "no-store" } }
     );

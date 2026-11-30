@@ -251,11 +251,10 @@ export function ProviderSourceSelect({
                     {group.label}
                   </p>
                   {group.providers.map(({ provider, sources }) => {
-                    const selectedProviderSource = sources.find(
-                      (source) =>
-                        autoSelected
-                          ? Boolean(autoResolvedSource) && source.url === autoResolvedSource
-                          : source.url === selectedSource
+                    const selectedProviderSource = sources.find((source) =>
+                      autoSelected
+                        ? Boolean(autoResolvedSource) && source.url === autoResolvedSource
+                        : source.url === selectedSource
                     );
                     const displayedSource = selectedProviderSource ?? sources[0];
                     const isSelected =
