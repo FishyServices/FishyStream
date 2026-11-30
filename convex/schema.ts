@@ -47,7 +47,10 @@ export default defineSchema({
   bookmarkContent: defineTable({
     contentId: v.string(),
     title: v.string(),
-    posterUrl: v.string()
+    posterUrl: v.string(),
+    anilistId: v.optional(v.string()),
+    malId: v.optional(v.number()),
+    isAnime: v.optional(v.boolean())
   }).index("by_content", ["contentId"]),
 
   seasonEpisodes: defineTable({

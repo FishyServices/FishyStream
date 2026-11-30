@@ -113,7 +113,8 @@ export function Hero({
         tmdbId,
         genre: activeContent.genre,
         year: activeContent.year,
-        voteAverage: activeContent.voteAverage
+        voteAverage: activeContent.voteAverage,
+        isAnime: activeContent.genre?.some((genre) => genre.toLowerCase() === "animation")
       };
       await toggleBookmark(bookmarkContentId, snapshot);
       toast.success(isInBookmark ? "Removed from Bookmarks" : "Added to Bookmarks");

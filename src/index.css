@@ -626,21 +626,40 @@ body:has([data-content-modal="true"]) [data-base-ui-inert][role="presentation"] 
 [data-settings-dialog="true"] {
   display: flex;
   flex-direction: row;
-  width: min(86rem, calc(100vw - 2rem));
+  width: min(84rem, calc(100vw - 3rem));
   max-width: none;
-  height: min(92dvh, 58rem);
+  height: min(91dvh, 60rem);
   min-height: 0;
   gap: 0;
   padding: 0;
+  border-color: color-mix(in oklab, var(--color-border) 88%, transparent);
+  background: var(--color-background);
+  box-shadow: 0 32px 100px rgb(0 0 0 / 0.55);
 }
 
 [data-settings-dialog="true"] > aside {
-  flex: 0 0 16rem;
+  flex: 0 0 15rem;
+  background: color-mix(in oklab, var(--color-card) 70%, var(--color-background));
 }
 
 [data-settings-dialog="true"] > main {
   min-width: 0;
   flex: 1 1 auto;
+  scrollbar-gutter: stable;
+}
+
+[data-settings-dialog="true"] :is(button, input, [role="combobox"]):focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 82%, white);
+  outline-offset: 2px;
+}
+
+[data-settings-dialog="true"] .settings-mobile-navigation {
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+
+[data-settings-dialog="true"] .settings-nav-item[aria-current="page"] {
+  box-shadow: inset 2px 0 0 var(--color-primary);
 }
 
 @media (max-width: 1023px) {
@@ -667,5 +686,20 @@ body:has([data-content-modal="true"]) [data-base-ui-inert][role="presentation"] 
 
   [data-settings-dialog="true"] > main > nav {
     display: flex;
+  }
+
+  [data-settings-dialog="true"] .settings-mobile-navigation {
+    scrollbar-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-settings-dialog="true"] *,
+  [data-settings-dialog="true"] *::before,
+  [data-settings-dialog="true"] *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

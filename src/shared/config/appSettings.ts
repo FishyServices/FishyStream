@@ -7,7 +7,6 @@ export type AnimeLanguagePreference = "sub" | "dub";
 export type ContentLanguagePreference = "en-US" | "ja-JP";
 export type BookmarkSort = "recently" | "oldest" | "title-az" | "title-za";
 export type BookmarkView = "grid" | "list";
-export type EpisodeListLayout = "auto" | "grid" | "list";
 
 export interface SortOption {
   label: string;
@@ -34,7 +33,6 @@ export interface AppSettings {
   autoplayNextEpisode: boolean;
   autoSkipIntro: boolean;
   pauseWatchHistory: boolean;
-  episodeListLayout: EpisodeListLayout;
   completionThreshold: number;
   contentLanguage: ContentLanguagePreference;
   autoSyncAnimeProgress: boolean;
@@ -76,7 +74,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autoplayNextEpisode: false,
   autoSkipIntro: false,
   pauseWatchHistory: false,
-  episodeListLayout: "auto",
   completionThreshold: 80,
   contentLanguage: "en-US",
   autoSyncAnimeProgress: true

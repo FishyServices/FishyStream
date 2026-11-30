@@ -776,7 +776,10 @@ export function BookmarkPage() {
   };
 
   useEffect(() => {
-    setCustomFolders(getCustomFolders(user?.id ?? "guest"));
+    const refreshFolders = () => setCustomFolders(getCustomFolders(user?.id ?? "guest"));
+    refreshFolders();
+    window.addEventListener("fishystream:bookmark-folders-changed", refreshFolders);
+    return () => window.removeEventListener("fishystream:bookmark-folders-changed", refreshFolders);
   }, [user?.id]);
 
   useEffect(() => {

@@ -163,16 +163,18 @@ export async function fetchAniListDiscoverCatalog(
     const title = titleOf(entry);
     const posterUrl = entry.coverImage?.large || entry.coverImage?.medium;
     if (!title || !posterUrl) return [];
-    return [{
-      catalogId: String(entry.id),
-      title,
-      type,
-      year: entry.startDate?.year ?? 0,
-      posterUrl,
-      voteAverage: entry.averageScore == null ? undefined : entry.averageScore / 10,
-      popularity: entry.popularity ?? undefined,
-      genre: entry.genres ?? []
-    }];
+    return [
+      {
+        catalogId: String(entry.id),
+        title,
+        type,
+        year: entry.startDate?.year ?? 0,
+        posterUrl,
+        voteAverage: entry.averageScore == null ? undefined : entry.averageScore / 10,
+        popularity: entry.popularity ?? undefined,
+        genre: entry.genres ?? []
+      }
+    ];
   });
   return {
     items,

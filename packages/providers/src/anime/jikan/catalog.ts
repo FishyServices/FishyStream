@@ -3,10 +3,7 @@ import type { MediaType } from "../../shared/media.js";
 import { TMDB_BASE_URL } from "../../metadata/tmdb/request.js";
 import { queryAniList } from "../anilist/request.js";
 import { createJikanClient } from "./client.js";
-import type {
-  AnimeCatalogItem,
-  AnimeCatalogResult
-} from "../anilist/catalog.js";
+import type { AnimeCatalogItem, AnimeCatalogResult } from "../anilist/catalog.js";
 
 const JIKAN_GENRES: Readonly<Record<string, number>> = {
   action: 1,

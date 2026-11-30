@@ -62,7 +62,11 @@ function fishyAnimeApiPlugin(apiKey: string | undefined): Plugin {
           } catch (error) {
             response.statusCode = 502;
             response.setHeader("Content-Type", "application/json");
-            response.end(JSON.stringify({ message: error instanceof Error ? error.message : "AniList catalog failed" }));
+            response.end(
+              JSON.stringify({
+                message: error instanceof Error ? error.message : "AniList catalog failed"
+              })
+            );
           }
           return;
         }

@@ -1,13 +1,7 @@
 import { recover } from "../../shared/async.js";
 import type { MediaType } from "../../shared/media.js";
 import { formatDuration } from "../helpers.js";
-import type {
-  Episode,
-  EpisodePage,
-  Rating,
-  Title,
-  TitleReference
-} from "../types.js";
+import type { Episode, EpisodePage, Rating, Title, TitleReference } from "../types.js";
 import {
   hasId,
   nodeAgeRating,
