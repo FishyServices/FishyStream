@@ -321,8 +321,7 @@ export async function resolveAnimeBookmarks(
             genre: anime.genre,
             year: anime.year || undefined,
             voteAverage: anime.voteAverage,
-            anilistId: anime.anilistId,
-            malId: anime.malId,
+            animeIds: [{ number: 1, anilistId: anime.anilistId, malId: anime.malId }],
             isAnime: true,
             bookmarkFolder: entry.listName
           } satisfies LocalContentSnapshot
@@ -361,9 +360,8 @@ export function createAnimeListExports(
     tmdbId?: string;
     year?: number;
     bookmarkFolder?: string;
-    anilistId?: string;
-    malId?: number;
     isAnime?: boolean;
+    animeIds?: Array<{ number: number; anilistId?: string; malId?: number }>;
   }>,
   progressEntries: Array<{
     contentId: string;
@@ -376,9 +374,7 @@ export function createAnimeListExports(
     (bookmark) =>
       bookmark.tmdbId &&
       bookmark.title.trim() &&
-      (bookmark.isAnime === true ||
-        positiveInteger(bookmark.anilistId) !== null ||
-        positiveInteger(bookmark.malId) !== null)
+      (bookmark.isAnime === true || (bookmark.animeIds?.length ?? 0) > 0)
   );
   const lists = new Map<
     string,
@@ -397,6 +393,7 @@ export function createAnimeListExports(
   const malEntries: string[] = [];
   let unmatched = 0;
   const watchedEpisodesByContent = new Map<string, number>();
+  const watchedEpisodesByPart = new Map<string, number>();
   for (const entry of progressEntries) {
     if (!Number.isSafeInteger(entry.episodeNumber) || (entry.episodeNumber ?? 0) < 1) {
       continue;
@@ -405,44 +402,61 @@ export function createAnimeListExports(
       entry.contentId,
       Math.max(watchedEpisodesByContent.get(entry.contentId) ?? 0, entry.episodeNumber!)
     );
+    const partKey = `${entry.contentId}:${entry.seasonNumber ?? 1}`;
+    watchedEpisodesByPart.set(
+      partKey,
+      Math.max(watchedEpisodesByPart.get(partKey) ?? 0, entry.episodeNumber!)
+    );
   }
   const watchedEpisodesByMalId = new Map<number, { watchedEpisodes: number; status: string }>();
   for (const bookmark of animeBookmarks) {
-    const anilistId = positiveInteger(bookmark.anilistId);
-    const malId = positiveInteger(bookmark.malId);
-    if (anilistId === null && malId === null) {
+    const hasPartIds = (bookmark.animeIds?.length ?? 0) > 0;
+    const sourceIds = bookmark.animeIds ?? [];
+    const validIds = sourceIds
+      .map((item) => ({
+        anilistId: positiveInteger(item.anilistId),
+        malId: positiveInteger(item.malId),
+        number: item.number
+      }))
+      .filter((item) => item.anilistId !== null || item.malId !== null);
+    if (validIds.length === 0) {
       unmatched += 1;
       continue;
     }
     const folder = bookmark.bookmarkFolder?.trim() || "Watching";
     const status = /complete|finished|completed/iu.test(folder) ? "COMPLETED" : "CURRENT";
     const entries = lists.get(folder) ?? [];
-    if (anilistId !== null) {
-      entries.push({
-        mediaId: anilistId,
-        status,
-        score: 0,
-        progress: 0,
-        repeat: 0,
-        notes: null,
-        startedAt: null,
-        completedAt: null,
-        updatedAt: Math.floor(Date.now() / 1000)
-      });
-      lists.set(folder, entries);
-    }
-    if (malId !== null) {
-      const malStatus = status === "COMPLETED" ? "Completed" : "Watching";
-      const existingMalEntry = watchedEpisodesByMalId.get(malId);
-      watchedEpisodesByMalId.set(malId, {
-        watchedEpisodes:
-          (existingMalEntry?.watchedEpisodes ?? 0) +
-          (watchedEpisodesByContent.get(bookmark.contentId) ?? 0),
-        status:
-          existingMalEntry?.status === "Completed" || malStatus === "Completed"
-            ? "Completed"
-            : "Watching"
-      });
+    for (const { anilistId, malId, number } of validIds) {
+      if (anilistId !== null && !entries.some((entry) => entry.mediaId === anilistId)) {
+        entries.push({
+          mediaId: anilistId,
+          status,
+          score: 0,
+          progress: 0,
+          repeat: 0,
+          notes: null,
+          startedAt: null,
+          completedAt: null,
+          updatedAt: Math.floor(Date.now() / 1000)
+        });
+        lists.set(folder, entries);
+      }
+      if (malId !== null) {
+        const malStatus = status === "COMPLETED" ? "Completed" : "Watching";
+        const existingMalEntry = watchedEpisodesByMalId.get(malId);
+        watchedEpisodesByMalId.set(malId, {
+          watchedEpisodes: Math.max(
+            existingMalEntry?.watchedEpisodes ?? 0,
+            (hasPartIds
+              ? watchedEpisodesByPart.get(`${bookmark.contentId}:${number}`)
+              : watchedEpisodesByContent.get(bookmark.contentId)) ?? 0
+          ),
+          status:
+            existingMalEntry?.status === "Completed" || malStatus === "Completed"
+              ? "Completed"
+              : "Watching"
+        });
+      }
     }
   }
   for (const [malId, entry] of watchedEpisodesByMalId) {

@@ -12,7 +12,6 @@ import { useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/
 import { useUser } from "@clerk/react";
 import { api } from "../../../convex/_generated/api";
 import { parseContentId, type ContentId, type BookmarkGridItem } from "@content/contentMetadata";
-import { getAniListMediaById, resolveAniListId } from "@fishy/providers/anime/anilist";
 import { guestBookmarkPersistence, listGuestBookmark } from "./persistence";
 import {
   getBookmarkIds,
@@ -69,6 +68,10 @@ function updateUserCache(
   });
 }
 
+function snapshotAnimeIds(snapshot: BookmarkSnapshot) {
+  return [...(snapshot.animeIds ?? [])].sort((a, b) => a.number - b.number);
+}
+
 export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
   const { isLoaded, user } = useUser();
   const { isAuthenticated } = useConvexAuth();
@@ -115,8 +118,7 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
           contentId,
           title: snapshot.title,
           posterUrl: snapshot.posterUrl,
-          anilistId: snapshot.anilistId,
-          malId: snapshot.malId,
+          animeIds: snapshotAnimeIds(snapshot),
           isAnime: snapshot.isAnime,
           inBookmark: true
         }).catch(() => undefined);
@@ -150,32 +152,9 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
       const opId = ++pendingOpRef.current;
       applyIds(after);
 
-      let savedSnapshot = isAnime ? { ...snapshot, isAnime: true } : snapshot;
-      if (!alreadySaved && isAnime && (!snapshot.anilistId || !snapshot.malId)) {
-        try {
-          const anilistId =
-            snapshot.anilistId ??
-            (await resolveAniListId({
-              title: snapshot.title,
-              mediaType: snapshot.type,
-              season: 1,
-              year: snapshot.year
-            }));
-          const media = anilistId ? await getAniListMediaById(anilistId) : null;
-          if (media) {
-            savedSnapshot = {
-              ...snapshot,
-              isAnime: true,
-              anilistId: snapshot.anilistId ?? String(media.id),
-              malId: snapshot.malId ?? media.idMal ?? undefined
-            };
-          } else {
-            savedSnapshot = { ...snapshot, isAnime: true };
-          }
-        } catch {
-          savedSnapshot = { ...snapshot, isAnime: true };
-        }
-      }
+      const savedSnapshot = isAnime
+        ? { ...snapshot, isAnime: true, animeIds: snapshotAnimeIds(snapshot) }
+        : snapshot;
       if (!user) {
         if (alreadySaved) eraseFromGuestStore([contentId]);
         else writeToGuestStore(contentId, savedSnapshot);
@@ -194,8 +173,7 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
           contentId,
           title: savedSnapshot.title,
           posterUrl: savedSnapshot.posterUrl,
-          anilistId: savedSnapshot.anilistId,
-          malId: savedSnapshot.malId,
+          animeIds: snapshotAnimeIds(savedSnapshot),
           isAnime: savedSnapshot.isAnime || isAnime,
           inBookmark: !alreadySaved
         });
@@ -273,9 +251,9 @@ export function useToggleBookmark() {
   return useBookmarkApi().save;
 }
 
-export function useSaveBookmarkExternalIds() {
+export function useSaveBookmarkAnimeIds() {
   const { user } = useUser();
-  const setExternalIds = useMutation(api.domains.bookmark.bookmark.setBookmarkExternalIds);
+  const setAnimeIds = useMutation(api.domains.bookmark.bookmark.setBookmarkAnimeIds);
   return useCallback(
     async (contentId: ContentId, snapshot: BookmarkSnapshot) => {
       if (!user) {
@@ -283,22 +261,20 @@ export function useSaveBookmarkExternalIds() {
         if (snapshots[contentId]) {
           snapshots[contentId] = {
             ...snapshots[contentId],
-            anilistId: snapshot.anilistId ?? snapshots[contentId].anilistId,
-            malId: snapshot.malId ?? snapshots[contentId].malId,
+            animeIds: snapshotAnimeIds(snapshot),
             isAnime: snapshot.isAnime ?? snapshots[contentId].isAnime
           };
           setBookmarkSnapshots(snapshots);
         }
         return;
       }
-      await setExternalIds({
+      await setAnimeIds({
         contentId,
-        anilistId: snapshot.anilistId,
-        malId: snapshot.malId,
+        animeIds: snapshotAnimeIds(snapshot),
         isAnime: snapshot.isAnime
       });
     },
-    [setExternalIds, user]
+    [setAnimeIds, user]
   );
 }
 

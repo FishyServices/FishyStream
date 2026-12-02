@@ -6,6 +6,7 @@ export interface AniListEpisodeMapping {
   episodeNumber: number;
   anilistId: string;
   anilistEpisodeNumber: number;
+  malId?: number;
 }
 
 export interface EpisodeMappingRequest extends AniListSeasonQuery {
@@ -85,7 +86,8 @@ export async function buildAniListEpisodeMappings(
     const mappings = selected.map((episode, index) => ({
       episodeNumber: episode.episodeNumber,
       anilistId,
-      anilistEpisodeNumber: index + 1
+      anilistEpisodeNumber: index + 1,
+      ...(media.idMal != null ? { malId: media.idMal } : {})
     }));
     console.info("[AniList matching] Matched TMDB Specials to AniList episodes", {
       anilistId,
@@ -111,7 +113,12 @@ export async function buildAniListEpisodeMappings(
         episode: episodeNumber + episodeOffset
       });
       return address
-        ? { episodeNumber, anilistId: address.anilistId, anilistEpisodeNumber: address.episode }
+        ? {
+            episodeNumber,
+            anilistId: address.anilistId,
+            anilistEpisodeNumber: address.episode,
+            ...(address.malId ? { malId: Number(address.malId) } : {})
+          }
         : null;
     })
   );

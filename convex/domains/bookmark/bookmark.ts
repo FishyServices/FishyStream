@@ -2,10 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { getOneFrom, getOrThrow } from "convex-helpers/server/relationships";
 import { viewerMutation, viewerQuery } from "../../lib/auth";
-import {
-  type MutationCtx,
-  type QueryCtx
-} from "../../_generated/server";
+import { type MutationCtx, type QueryCtx } from "../../_generated/server";
 import {
   fromImageWire,
   parseContentId,
@@ -57,9 +54,8 @@ function buildGridItem(
   content: {
     title: string;
     posterUrl: string;
-    anilistId?: string;
-    malId?: number;
     isAnime?: boolean;
+    animeIds?: Array<{ number: number; anilistId?: string; malId?: number }>;
   }
 ) {
   const parsed = parseContentId(entry.contentId);
@@ -70,9 +66,8 @@ function buildGridItem(
     posterUrl: fromImageWire(content.posterUrl),
     tmdbId: parsed?.tmdbId || "",
     bookmarkFolder: entry.folder,
-    anilistId: content.anilistId,
-    malId: content.malId,
-    isAnime: content.isAnime
+    isAnime: content.isAnime,
+    animeIds: content.animeIds
   };
 }
 
@@ -417,9 +412,14 @@ export const toggleBookmarkEntry = viewerMutation({
     contentId: v.string(),
     title: v.string(),
     posterUrl: v.string(),
-    anilistId: v.optional(v.string()),
-    malId: v.optional(v.number()),
     isAnime: v.optional(v.boolean()),
+    animeIds: v.array(
+      v.object({
+        number: v.number(),
+        anilistId: v.optional(v.string()),
+        malId: v.optional(v.number())
+      })
+    ),
     inBookmark: v.boolean()
   },
   handler: async (ctx, args) => {
@@ -441,28 +441,27 @@ export const toggleBookmarkEntry = viewerMutation({
 
     const wirePoster = toImageWire(args.posterUrl);
     const content = await locateContent(ctx, args.contentId);
+    const animeIds = args.animeIds;
+    animeIds.sort((a, b) => a.number - b.number);
     if (!content) {
       await ctx.db.insert("bookmarkContent", {
         contentId: args.contentId,
         title: args.title,
         posterUrl: wirePoster,
-        anilistId: args.anilistId,
-        malId: args.malId,
-        isAnime: args.isAnime
+        isAnime: args.isAnime,
+        animeIds
       });
     } else {
       const patch: {
         title?: string;
         posterUrl?: string;
-        anilistId?: string;
-        malId?: number;
         isAnime?: boolean;
+        animeIds?: Array<{ number: number; anilistId?: string; malId?: number }>;
       } = {};
       if (content.title !== args.title) patch.title = args.title;
       if (content.posterUrl !== wirePoster) patch.posterUrl = wirePoster;
-      if (args.anilistId && content.anilistId !== args.anilistId) patch.anilistId = args.anilistId;
-      if (args.malId && content.malId !== args.malId) patch.malId = args.malId;
       if (args.isAnime && !content.isAnime) patch.isAnime = true;
+      if (animeIds.length > 0) patch.animeIds = animeIds;
       if (Object.keys(patch).length > 0) await ctx.db.patch(content._id, patch);
     }
     await ctx.db.insert("bookmark", {
@@ -474,11 +473,16 @@ export const toggleBookmarkEntry = viewerMutation({
   }
 });
 
-export const setBookmarkExternalIds = viewerMutation({
+export const setBookmarkAnimeIds = viewerMutation({
   args: {
     contentId: v.string(),
-    anilistId: v.optional(v.string()),
-    malId: v.optional(v.number()),
+    animeIds: v.array(
+      v.object({
+        number: v.number(),
+        anilistId: v.optional(v.string()),
+        malId: v.optional(v.number())
+      })
+    ),
     isAnime: v.optional(v.boolean())
   },
   handler: async (ctx, args) => {
@@ -486,9 +490,11 @@ export const setBookmarkExternalIds = viewerMutation({
     if (!entry) return;
     const content = await locateContent(ctx, args.contentId);
     if (!content) return;
-    const patch: { anilistId?: string; malId?: number; isAnime?: boolean } = {};
-    if (args.anilistId) patch.anilistId = args.anilistId;
-    if (args.malId) patch.malId = args.malId;
+    const patch: {
+      animeIds?: Array<{ number: number; anilistId?: string; malId?: number }>;
+      isAnime?: boolean;
+    } = {};
+    patch.animeIds = args.animeIds;
     if (args.isAnime) patch.isAnime = true;
     if (Object.keys(patch).length > 0) await ctx.db.patch(content._id, patch);
   }

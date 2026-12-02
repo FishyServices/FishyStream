@@ -3,7 +3,10 @@ import { v } from "convex/values";
 import { action } from "../../_generated/server";
 import { internal } from "../../_generated/api";
 import { buildAniListEpisodeMappings } from "@fishy/providers/anime/episodes";
-import { resolveAniListId as resolveSeasonAniListId } from "@fishy/providers/anime/anilist";
+import {
+  getAniListMediaById,
+  resolveAniListId as resolveSeasonAniListId
+} from "@fishy/providers/anime/anilist";
 import { createTMDBClient } from "@fishy/providers/metadata/tmdb";
 
 type SeasonPlaybackMetaResult = {
@@ -12,11 +15,13 @@ type SeasonPlaybackMetaResult = {
   airDate?: string;
   episodeCount: number;
   anilistId?: string;
+  malId?: number;
   anilistEpisodeMappingCount?: number;
   anilistEpisodeMappings?: Array<{
     episodeNumber: number;
     anilistId: string;
     anilistEpisodeNumber: number;
+    malId?: number;
   }>;
 };
 
@@ -82,6 +87,7 @@ export const syncAnimeSeasonPlaybackMeta = action({
       runtime: episode.runtime ?? undefined
     }));
     let anilistId: string | null;
+    let malId: number | undefined;
     let mappings: Awaited<ReturnType<typeof buildAniListEpisodeMappings>>;
 
     try {
@@ -107,6 +113,10 @@ export const syncAnimeSeasonPlaybackMeta = action({
           year: payload.year ? payload.year - 1 : undefined,
           episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
         });
+      }
+      if (anilistId) {
+        const media = await getAniListMediaById(anilistId);
+        malId = media?.idMal ?? undefined;
       }
       mappings = await buildAniListEpisodeMappings({
         anilistId,
@@ -142,6 +152,7 @@ export const syncAnimeSeasonPlaybackMeta = action({
       airDate: payload.airDate ?? undefined,
       episodeCount: payload.episodeCount,
       anilistId: anilistId ?? undefined,
+      malId,
       anilistEpisodeMappings: mappings,
       episodeOffset: payload.episodeOffset,
       episodes

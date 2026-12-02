@@ -63,7 +63,7 @@ import {
   useBookmarkHydrated,
   useAllBookmarksState,
   useRemoveBookmarkEntries,
-  useSaveBookmarkExternalIds,
+  useSaveBookmarkAnimeIds,
   useSetBookmarkFolderForEntries,
   useToggleBookmark
 } from "@/features/library/useBookmark";
@@ -350,7 +350,7 @@ export function SettingsPage() {
   const bookmarksReady = useBookmarkHydrated();
   const allBookmarks = useAllBookmarksState();
   const saveBookmark = useToggleBookmark();
-  const saveBookmarkExternalIds = useSaveBookmarkExternalIds();
+  const saveBookmarkAnimeIds = useSaveBookmarkAnimeIds();
   const removeBookmarks = useRemoveBookmarkEntries();
   const setBookmarkFolders = useSetBookmarkFolderForEntries();
   const accountRecords = useQuery(
@@ -540,20 +540,7 @@ export function SettingsPage() {
         }
         const byContentId = new Map<ContentId, AnimeBookmarkImport>();
         for (const item of resolvedItems) {
-          const existing = byContentId.get(item.contentId);
-          byContentId.set(
-            item.contentId,
-            existing
-              ? {
-                  ...existing,
-                  snapshot: {
-                    ...existing.snapshot,
-                    anilistId: existing.snapshot.anilistId ?? item.snapshot.anilistId,
-                    malId: existing.snapshot.malId ?? item.snapshot.malId
-                  }
-                }
-              : item
-          );
+          if (!byContentId.has(item.contentId)) byContentId.set(item.contentId, item);
         }
         setStagedAnimeFile({ name: file.name, items: [...byContentId.values()], unmatched });
       }
@@ -648,7 +635,7 @@ export function SettingsPage() {
       for (const item of stagedAnimeFile.items) {
         if (existingIds.has(item.contentId)) {
           try {
-            await saveBookmarkExternalIds(item.contentId, item.snapshot);
+            await saveBookmarkAnimeIds(item.contentId, item.snapshot);
           } catch {
             failed += 1;
           }

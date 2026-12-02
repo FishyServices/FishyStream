@@ -784,7 +784,9 @@ export function ContentModal({
         year: contentData.year,
         voteAverage,
         isAnime: isAnimeContent,
-        anilistId: detailContent?.anilistId
+        animeIds: detailContent?.anilistId
+          ? [{ number: 1, anilistId: detailContent.anilistId }]
+          : undefined
       };
       await toggleBookmark(bookmarkContentId, snapshot);
       toast.success(isInBookmark ? "Removed from Bookmarks" : "Added to Bookmarks");

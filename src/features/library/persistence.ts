@@ -59,9 +59,8 @@ export function listGuestBookmark(): BookmarkGridItem[] {
         genre: snapshot.genre,
         year: snapshot.year,
         voteAverage: snapshot.voteAverage,
-        anilistId: snapshot.anilistId,
-        malId: snapshot.malId,
-        isAnime: snapshot.isAnime
+        isAnime: snapshot.isAnime,
+        animeIds: snapshot.animeIds
       };
     })
     .filter((item): item is BookmarkGridItem => item !== null)

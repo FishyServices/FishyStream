@@ -48,9 +48,16 @@ export default defineSchema({
     contentId: v.string(),
     title: v.string(),
     posterUrl: v.string(),
-    anilistId: v.optional(v.string()),
-    malId: v.optional(v.number()),
-    isAnime: v.optional(v.boolean())
+    isAnime: v.optional(v.boolean()),
+    animeIds: v.optional(
+      v.array(
+        v.object({
+          number: v.number(),
+          anilistId: v.optional(v.string()),
+          malId: v.optional(v.number())
+        })
+      )
+    )
   }).index("by_content", ["contentId"]),
 
   seasonEpisodes: defineTable({
@@ -76,6 +83,7 @@ export default defineSchema({
     episodeCount: v.number(),
     storedEpisodeCount: v.number(),
     anilistId: v.optional(v.string()),
+    malId: v.optional(v.number()),
     anilistEpisodeMappingCount: v.optional(v.number()),
     episodeOffset: v.optional(v.number()),
     mappingVersion: v.optional(v.number()),
@@ -87,6 +95,7 @@ export default defineSchema({
     seasonNumber: v.number(),
     episodeNumber: v.number(),
     anilistId: v.string(),
+    malId: v.optional(v.number()),
     anilistEpisodeNumber: v.number(),
     updatedAt: v.number()
   })

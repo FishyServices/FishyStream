@@ -2,12 +2,13 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "../../_generated/server";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
-const CURRENT_ANIME_MAPPING_VERSION = 9;
+const CURRENT_ANIME_MAPPING_VERSION = 10;
 
 const mappingValidator = v.object({
   episodeNumber: v.number(),
   anilistId: v.string(),
-  anilistEpisodeNumber: v.number()
+  anilistEpisodeNumber: v.number(),
+  malId: v.optional(v.number())
 });
 
 const episodeValidator = v.object({
@@ -72,6 +73,7 @@ export const clearAniListMappingsBatch = internalMutation({
       for (const row of page.page) {
         await ctx.db.patch(row._id, {
           anilistId: undefined,
+          malId: undefined,
           anilistEpisodeMappingCount: 0,
           mappingVersion: 0
         });
@@ -115,13 +117,15 @@ function toPlaybackMapping(
     episodeNumber: number;
     anilistId: string;
     anilistEpisodeNumber: number;
+    malId?: number;
   },
   localEpisodeNumber: number
 ) {
   return {
     episodeNumber: localEpisodeNumber,
     anilistId: row.anilistId,
-    anilistEpisodeNumber: row.anilistEpisodeNumber
+    anilistEpisodeNumber: row.anilistEpisodeNumber,
+    malId: row.malId
   };
 }
 
@@ -149,7 +153,12 @@ async function replaceEpisodeMappings(
   args: {
     contentId: string;
     seasonNumber: number;
-    mappings?: Array<{ episodeNumber: number; anilistId: string; anilistEpisodeNumber: number }>;
+    mappings?: Array<{
+      episodeNumber: number;
+      anilistId: string;
+      anilistEpisodeNumber: number;
+      malId?: number;
+    }>;
     episodeOffset?: number;
     now: number;
   }
@@ -170,6 +179,7 @@ async function replaceEpisodeMappings(
       episodeNumber: mapping.episodeNumber + (args.episodeOffset ?? 0),
       anilistId: mapping.anilistId,
       anilistEpisodeNumber: mapping.anilistEpisodeNumber,
+      malId: mapping.malId,
       updatedAt: args.now
     });
   }
@@ -185,6 +195,7 @@ export const upsertAnimeSeasonMeta = internalMutation({
     airDate: v.optional(v.string()),
     episodeCount: v.number(),
     anilistId: v.optional(v.string()),
+    malId: v.optional(v.number()),
     anilistEpisodeMappings: v.optional(v.array(mappingValidator)),
     episodeOffset: v.optional(v.number()),
     episodes: v.array(episodeValidator)
@@ -202,6 +213,7 @@ export const upsertAnimeSeasonMeta = internalMutation({
       tmdbId: args.tmdbId,
       seasonNumber: args.seasonNumber,
       anilistId: args.anilistId,
+      malId: args.malId,
       episodeOffset: args.episodeOffset,
       mappings: args.anilistEpisodeMappings,
       episodes: storedEpisodes
@@ -272,6 +284,7 @@ export const upsertAnimeSeasonMeta = internalMutation({
       episodeCount: args.episodeCount,
       storedEpisodeCount: storedEpisodes.length,
       anilistId: args.anilistId,
+      malId: args.malId,
       anilistEpisodeMappingCount: args.anilistEpisodeMappings?.length,
       episodeOffset: args.episodeOffset,
       mappingVersion: CURRENT_ANIME_MAPPING_VERSION,
@@ -281,6 +294,52 @@ export const upsertAnimeSeasonMeta = internalMutation({
       await ctx.db.patch(existingMeta._id, metaPayload);
     } else {
       await ctx.db.insert("seasonPlaybackMeta", metaPayload);
+    }
+
+    if (args.anilistId) {
+      const bookmarkContent = await ctx.db
+        .query("bookmarkContent")
+        .withIndex("by_content", (q) => q.eq("contentId", args.contentId))
+        .first();
+      if (bookmarkContent?.isAnime) {
+        const partsById = new Map<string, { anilistId: string; malId?: number }>();
+        partsById.set(args.anilistId, { anilistId: args.anilistId, malId: args.malId });
+        for (const mapping of args.anilistEpisodeMappings ?? []) {
+          const part = partsById.get(mapping.anilistId);
+          if (part) part.malId ??= mapping.malId;
+          else {
+            partsById.set(mapping.anilistId, {
+              anilistId: mapping.anilistId,
+              malId: mapping.malId
+            });
+          }
+        }
+
+        const parts = [...partsById.values()];
+        const incomingIds = new Set(parts.map((part) => part.anilistId));
+        const existingParts = bookmarkContent.animeIds ?? [];
+        const rootIndex = existingParts.findIndex((part) => part.anilistId === args.anilistId);
+        const remainingParts = existingParts
+          .filter((part) => part.anilistId && !incomingIds.has(part.anilistId))
+          .map((part) => ({ anilistId: part.anilistId!, malId: part.malId }));
+        const insertAt =
+          rootIndex >= 0
+            ? existingParts
+                .slice(0, rootIndex)
+                .filter((part) => part.anilistId && !incomingIds.has(part.anilistId)).length
+            : Math.min(Math.max(0, args.seasonNumber - 1), remainingParts.length);
+        const orderedParts = [
+          ...remainingParts.slice(0, insertAt),
+          ...parts,
+          ...remainingParts.slice(insertAt)
+        ];
+        const animeIds = orderedParts.map((part, index) => ({
+          number: index + 1,
+          anilistId: part.anilistId,
+          malId: part.malId
+        }));
+        await ctx.db.patch(bookmarkContent._id, { animeIds });
+      }
     }
   }
 });
@@ -381,6 +440,7 @@ export const getSeasonPlaybackMeta = query({
       airDate: meta.airDate,
       episodeCount: meta.episodeCount,
       anilistId: mapping?.anilistId ?? meta.anilistId,
+      malId: mapping?.malId ?? meta.malId,
       anilistEpisodeMappingCount: meta.anilistEpisodeMappingCount,
       anilistEpisodeMappings: mapping
         ? [toPlaybackMapping(mapping, episodeNumber ?? mapping.episodeNumber)]
@@ -419,6 +479,7 @@ export const getSeasonPlaybackMetaInternal = internalQuery({
       airDate: meta.airDate,
       episodeCount: meta.episodeCount,
       anilistId: episodeMapping?.anilistId ?? meta.anilistId,
+      malId: episodeMapping?.malId ?? meta.malId,
       anilistEpisodeMappingCount: meta.anilistEpisodeMappingCount,
       anilistEpisodeMappings: episodeMapping
         ? [toPlaybackMapping(episodeMapping, episodeNumber ?? episodeMapping.episodeNumber)]

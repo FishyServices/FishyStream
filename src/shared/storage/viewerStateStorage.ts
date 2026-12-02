@@ -15,9 +15,8 @@ export type LocalContentSnapshot = {
   year?: number;
   voteAverage?: number;
   bookmarkFolder?: string;
-  anilistId?: string;
-  malId?: number;
   isAnime?: boolean;
+  animeIds?: Array<{ number: number; anilistId?: string; malId?: number }>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,9 +35,16 @@ function isLocalContentSnapshot(value: unknown): value is LocalContentSnapshot {
     (value.year === undefined || typeof value.year === "number") &&
     (value.voteAverage === undefined || typeof value.voteAverage === "number") &&
     (value.bookmarkFolder === undefined || typeof value.bookmarkFolder === "string") &&
-    (value.anilistId === undefined || typeof value.anilistId === "string") &&
-    (value.malId === undefined || typeof value.malId === "number") &&
-    (value.isAnime === undefined || typeof value.isAnime === "boolean")
+    (value.isAnime === undefined || typeof value.isAnime === "boolean") &&
+    (value.animeIds === undefined ||
+      (Array.isArray(value.animeIds) &&
+        value.animeIds.every(
+          (part) =>
+            isRecord(part) &&
+            typeof part.number === "number" &&
+            (part.anilistId === undefined || typeof part.anilistId === "string") &&
+            (part.malId === undefined || typeof part.malId === "number")
+        )))
   );
 }
 
