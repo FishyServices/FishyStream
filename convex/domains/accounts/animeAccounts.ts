@@ -164,15 +164,15 @@ export const syncOne = action({
   handler: async (ctx, args): Promise<{ synced: number; skipped: number }> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Sign in before syncing anime progress");
-    const account = await ctx.runQuery(internal.domains.accounts.animeAccounts.getForViewer, {
-      clerkUserId: identity.subject,
-      provider: args.provider
-    });
+    const { account, row } = await ctx.runQuery(
+      internal.domains.accounts.animeAccounts.syncDataForViewer,
+      {
+        clerkUserId: identity.subject,
+        provider: args.provider,
+        contentId: args.contentId
+      }
+    );
     if (!account?.encryptedCredential) throw new Error("Reconnect this account before syncing");
-    const row = await ctx.runQuery(internal.domains.accounts.animeAccounts.progressEntryForViewer, {
-      clerkUserId: identity.subject,
-      contentId: args.contentId
-    });
     if (!row) return { synced: 0, skipped: 1 };
     const matched = await syncProvider(args.provider, account.encryptedCredential, [row]);
     if (matched.credential) {
@@ -384,26 +384,25 @@ async function syncProvider(
   return { synced, skipped, credential: newCredential };
 }
 
-export const getForViewer = internalQuery({
-  args: { clerkUserId: v.string(), provider },
-  handler: async (ctx, args) =>
-    ctx.db
-      .query("animeAccounts")
-      .withIndex("by_clerk_provider", (q) =>
-        q.eq("clerkUserId", args.clerkUserId).eq("provider", args.provider)
-      )
-      .unique()
-});
-
-export const progressEntryForViewer = internalQuery({
-  args: { clerkUserId: v.string(), contentId: v.string() },
-  handler: (ctx, args) =>
-    ctx.db
-      .query("mediaState")
-      .withIndex("by_clerk_content", (q) =>
-        q.eq("clerkUserId", args.clerkUserId).eq("contentId", args.contentId)
-      )
-      .first()
+export const syncDataForViewer = internalQuery({
+  args: { clerkUserId: v.string(), provider, contentId: v.string() },
+  handler: async (ctx, args) => {
+    const [account, row] = await Promise.all([
+      ctx.db
+        .query("animeAccounts")
+        .withIndex("by_clerk_provider", (q) =>
+          q.eq("clerkUserId", args.clerkUserId).eq("provider", args.provider)
+        )
+        .unique(),
+      ctx.db
+        .query("mediaState")
+        .withIndex("by_clerk_content", (q) =>
+          q.eq("clerkUserId", args.clerkUserId).eq("contentId", args.contentId)
+        )
+        .first()
+    ]);
+    return { account, row };
+  }
 });
 
 export const saveForViewer = internalMutation({
