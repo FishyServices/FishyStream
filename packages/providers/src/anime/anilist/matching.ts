@@ -73,6 +73,12 @@ export function buildSearchCandidates(
     if (!isGeneric) candidates.add(named);
   }
   candidates.add(base);
+  candidates.add(
+    base
+      .replace(/[:\-–—]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 
   if (franchiseTitle && normalizeTitle(franchiseTitle) !== normalizeTitle(base)) {
     candidates.add(franchiseTitle);

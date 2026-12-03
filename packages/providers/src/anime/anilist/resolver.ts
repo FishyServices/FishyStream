@@ -243,11 +243,13 @@ function matchesMediaType(media: AniListMedia, mediaType: "movie" | "tv"): boole
 async function loadAniListId(query: AniListSeasonQuery): Promise<string | null> {
   const { title, season, seasonTitle, year, episodes } = query;
   if (!title) return null;
-  const scoring = { title, mediaType: query.mediaType, season, year, episodes };
+  const matchTitle =
+    query.mediaType === "movie" ? title.replace(/\s*[-–—:]\s*part\s+\d+\s*$/i, "").trim() : title;
+  const scoring = { title: matchTitle, mediaType: query.mediaType, season, year, episodes };
 
   let best: Scored | undefined;
   const relationRoots: AniListMedia[] = [];
-  const candidates = buildSearchCandidates(title, season, seasonTitle);
+  const candidates = buildSearchCandidates(matchTitle, season, seasonTitle);
   const candidateResults = await searchMediaBatch(candidates);
   for (const [index, candidate] of candidates.entries()) {
     const results = candidateResults[index] ?? [];
@@ -281,19 +283,22 @@ async function loadAniListId(query: AniListSeasonQuery): Promise<string | null> 
       });
     }
     if (season === 0) continue;
-    if (best && (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, title, season))) {
+    if (
+      best &&
+      (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, matchTitle, season))
+    ) {
       return String(best.media.id);
     }
   }
 
-  const leadingWords = title.trim().split(/\s+/).slice(0, 3).join(" ");
-  if (leadingWords !== title.trim()) {
+  const leadingWords = matchTitle.trim().split(/\s+/).slice(0, 3).join(" ");
+  if (leadingWords !== matchTitle.trim()) {
     const [fallbackResults = []] = await searchMediaBatch([leadingWords]);
     best = pickBest(fallbackResults, scoring, best);
     if (
       season > 0 &&
       best &&
-      (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, title, season))
+      (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, matchTitle, season))
     ) {
       return String(best.media.id);
     }
