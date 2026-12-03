@@ -452,15 +452,19 @@ function BookmarkCard({
             layout="grid"
             suppressHoverEffects={isMenuOpen || selectionMode}
           />
-          {bookmarkStatusLabel(item.bookmarkStatus?.value) && (
-            <Badge className="absolute bottom-2 left-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/90 text-[10px] text-foreground">
-              {bookmarkStatusLabel(item.bookmarkStatus?.value)}
-            </Badge>
-          )}
-          {displayedSeason && (
-            <Badge className="absolute bottom-2 right-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/90 text-[10px] text-foreground">
-              {displayedSeason}
-            </Badge>
+          {(bookmarkStatusLabel(item.bookmarkStatus?.value) || displayedSeason) && (
+            <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">
+              {bookmarkStatusLabel(item.bookmarkStatus?.value) && (
+                <Badge variant="secondary" className="max-w-full truncate rounded-md text-[10px]">
+                  {bookmarkStatusLabel(item.bookmarkStatus?.value)}
+                </Badge>
+              )}
+              {displayedSeason && (
+                <Badge variant="secondary" className="max-w-full truncate rounded-md text-[10px]">
+                  {displayedSeason}
+                </Badge>
+              )}
+            </div>
           )}
         </>
       ) : (
