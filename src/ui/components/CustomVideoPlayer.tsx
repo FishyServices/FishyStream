@@ -1474,16 +1474,26 @@ export function CustomVideoPlayer({
                   variant="ghost"
                   size="sm"
                   className="justify-start gap-2"
-                  disabled={!downloadUrl}
+                  disabled={
+                    !downloadUrl ||
+                    (downloadState.status === "downloading" && downloadState.phase === "muxing")
+                  }
                   onClick={() => handleDownload()}
                 >
                   <Download className="h-3.5 w-3.5" />
                   {downloadState.status === "downloading"
-                    ? `Pause download${downloadProgress === null ? "" : ` · ${downloadProgress}%`}`
+                    ? downloadState.phase === "muxing"
+                      ? "Building MP4…"
+                      : `Pause download${downloadProgress === null ? "" : ` · ${downloadProgress}%`}`
                     : downloadState.status === "paused"
                       ? "Resume download"
                       : "Download movie"}
                 </Button>
+                {downloadState.status === "error" && (
+                  <p role="alert" className="px-3 text-xs text-destructive">
+                    {downloadState.message}
+                  </p>
+                )}
               </>
             )}
             {content.type === "tv" && getEpisodeEmbedUrl && (
@@ -1497,10 +1507,18 @@ export function CustomVideoPlayer({
                   onClick={onOpenEpisodePicker}
                 >
                   <Download className="h-3.5 w-3.5" />
-                  {batchDownloadProgress === null
-                    ? "Download episodes"
-                    : `Downloading episodes · ${batchDownloadProgress}%`}
+                  {batchDownloadState.status === "downloading" &&
+                  batchDownloadState.phase === "muxing"
+                    ? "Building MP4…"
+                    : batchDownloadProgress === null
+                      ? "Download episodes"
+                      : `Downloading episodes · ${batchDownloadProgress}%`}
                 </Button>
+                {batchDownloadState.status === "error" && (
+                  <p role="alert" className="px-3 text-xs text-destructive">
+                    {batchDownloadState.message}
+                  </p>
+                )}
               </>
             )}
             <Separator className="bg-white/10" />
