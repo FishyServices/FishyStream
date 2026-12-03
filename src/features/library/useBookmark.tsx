@@ -11,7 +11,12 @@ import {
 import { useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useUser } from "@clerk/react";
 import { api } from "../../../convex/_generated/api";
-import { parseContentId, type ContentId, type BookmarkGridItem } from "@content/contentMetadata";
+import {
+  parseContentId,
+  type BookmarkStatusState,
+  type ContentId,
+  type BookmarkGridItem
+} from "@content/contentMetadata";
 import { guestBookmarkPersistence, listGuestBookmark } from "./persistence";
 import {
   getBookmarkIds,
@@ -120,6 +125,7 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
           posterUrl: snapshot.posterUrl,
           animeIds: snapshotAnimeIds(snapshot),
           isAnime: snapshot.isAnime,
+          status: snapshot.bookmarkStatus,
           inBookmark: true
         }).catch(() => undefined);
       })
@@ -175,6 +181,7 @@ export function GlobalBookmarkProvider({ children }: { children: ReactNode }) {
           posterUrl: savedSnapshot.posterUrl,
           animeIds: snapshotAnimeIds(savedSnapshot),
           isAnime: savedSnapshot.isAnime || isAnime,
+          status: savedSnapshot.bookmarkStatus,
           inBookmark: !alreadySaved
         });
       } catch (error) {
@@ -437,5 +444,19 @@ export function useUpdateBookmarkFolder() {
       return setFolder({ contentId, folder });
     },
     [setFolder, user]
+  );
+}
+
+export type BookmarkStatus = string;
+
+export function useUpdateBookmarkStatus() {
+  const { user } = useUser();
+  const setStatus = useMutation(api.domains.bookmark.bookmark.setBookmarkStatus);
+  return useCallback(
+    async (contentId: ContentId, status?: BookmarkStatusState) => {
+      if (!user) return guestBookmarkPersistence.setStatus(contentId, status);
+      await setStatus({ contentId, status: status ?? null });
+    },
+    [setStatus, user]
   );
 }

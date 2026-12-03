@@ -33,7 +33,9 @@ import {
   useRenameBookmarkFolder,
   useRemoveBookmarkEntries,
   useSetBookmarkFolderForEntries,
-  useBookmarkSummary
+  useBookmarkSummary,
+  useUpdateBookmarkStatus,
+  type BookmarkStatus
 } from "@/features/library/useBookmark";
 import { useUser } from "@clerk/react";
 import { createPlayHandler } from "@/shared/navigation/watchNavigation";
@@ -56,13 +58,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem
 } from "@fishy/ui";
-import type { ContentId, BookmarkGridItem } from "@content/contentMetadata";
+import type { BookmarkStatusState, ContentId, BookmarkGridItem } from "@content/contentMetadata";
 import {
   getCustomFolders,
   setCustomFolders as setLSCustomFolders
 } from "@/shared/storage/viewerStateStorage";
 import { getSessionStorageItem, setSessionStorageItem } from "@/shared/storage/browserStorage";
 import { useAppSettings } from "@/features/settings/useAppSettings";
+import { useContentDetail } from "@/features/catalog/queries/useContent";
 
 const SORT_OPTIONS = [
   { id: "recently", label: "Recently added" },
@@ -74,6 +77,17 @@ const SORT_OPTIONS = [
 type SortOption = (typeof SORT_OPTIONS)[number]["id"];
 type ViewLayout = "grid" | "list";
 type TypeFilter = "all" | "movie" | "tv";
+type StatusFilter = "all" | BookmarkStatus | "unset";
+
+const BOOKMARK_STATUSES: Array<{ value: BookmarkStatus; label: string }> = [
+  { value: "want-to-watch", label: "Want to watch" },
+  { value: "waiting", label: "Waiting for release" },
+  { value: "watching", label: "Watching" }
+];
+
+function bookmarkStatusLabel(status?: BookmarkStatus) {
+  return BOOKMARK_STATUSES.find((entry) => entry.value === status)?.label ?? status;
+}
 
 const FILTER_PREF_KEY = "fishystream:bookmarks:filters";
 
@@ -81,22 +95,32 @@ function pluralize(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-function getStoredFilters(): {
+function getStoredFilters(customStatuses: string[] = []): {
   folder: string;
   search: string;
   type: TypeFilter;
+  status: StatusFilter;
 } {
-  if (typeof window === "undefined") return { folder: "all", search: "", type: "all" };
+  if (typeof window === "undefined")
+    return { folder: "all", search: "", type: "all", status: "all" };
   try {
     const stored = getSessionStorageItem(FILTER_PREF_KEY);
     const value = stored ? (JSON.parse(stored) as Partial<Record<string, unknown>>) : {};
     return {
       folder: typeof value.folder === "string" ? value.folder : "all",
       search: typeof value.search === "string" ? value.search : "",
-      type: value.type === "movie" || value.type === "tv" ? value.type : "all"
+      type: value.type === "movie" || value.type === "tv" ? value.type : "all",
+      status:
+        value.status === "want-to-watch" ||
+        value.status === "waiting" ||
+        value.status === "watching" ||
+        value.status === "unset" ||
+        customStatuses.includes(String(value.status))
+          ? (value.status as StatusFilter)
+          : "all"
     };
   } catch {
-    return { folder: "all", search: "", type: "all" };
+    return { folder: "all", search: "", type: "all", status: "all" };
   }
 }
 
@@ -218,6 +242,12 @@ function ItemActionsMenu({
   isOpen,
   onOpenChange,
   onAssignFolder,
+  onAssignStatus,
+  statusOptions,
+  seasonNumbers,
+  seasonLoading,
+  selectedSeason,
+  onAssignSeason,
   onRemove,
   trigger
 }: {
@@ -225,6 +255,12 @@ function ItemActionsMenu({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onAssignFolder: (folder: string) => void;
+  onAssignStatus: (status?: BookmarkStatus) => void;
+  statusOptions: Array<{ value: BookmarkStatus; label: string }>;
+  seasonNumbers: number[];
+  seasonLoading: boolean;
+  selectedSeason?: number;
+  onAssignSeason: (season?: number) => void;
   onRemove: () => void;
   trigger: ReactElement;
 }) {
@@ -233,6 +269,28 @@ function ItemActionsMenu({
       <DropdownMenuTrigger render={trigger} />
       <DropdownMenuContent className="w-48 rounded-lg border-border bg-popover p-1 shadow-md">
         <FolderPickerItems folderOptions={folderOptions} onSelect={onAssignFolder} />
+        <div className="my-1 h-px bg-border" />
+        {seasonNumbers.length > 0 && (
+          <>
+            <DropdownMenuItem onClick={() => onAssignSeason(undefined)}>
+              Any season
+            </DropdownMenuItem>
+            {seasonNumbers.map((season) => (
+              <DropdownMenuItem key={season} onClick={() => onAssignSeason(season)}>
+                {season === 0 ? "Specials" : `Season ${season}`}
+                {selectedSeason === season ? " ✓" : ""}
+              </DropdownMenuItem>
+            ))}
+            <div className="my-1 h-px bg-border" />
+          </>
+        )}
+        {seasonLoading && <DropdownMenuItem disabled>Loading seasons…</DropdownMenuItem>}
+        {statusOptions.map((status) => (
+          <DropdownMenuItem key={status.value} onClick={() => onAssignStatus(status.value)}>
+            {status.label}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem onClick={() => onAssignStatus(undefined)}>Clear status</DropdownMenuItem>
         <div className="my-1 h-px bg-border" />
         <DropdownMenuItem
           className="rounded-md px-3 py-2 text-xs font-medium text-destructive focus:bg-destructive/10 focus:text-destructive"
@@ -260,6 +318,9 @@ interface BookmarkCardProps {
   onDragEnd: () => void;
   onMenuOpenChange: (open: boolean) => void;
   onAssignFolder: (folder: string) => void;
+  onAssignStatus: (status?: BookmarkStatus) => void;
+  statusOptions: Array<{ value: BookmarkStatus; label: string }>;
+  onAssignSeason: (season?: number) => void;
   onRemove: () => void;
   onPlay: ReturnType<typeof createPlayHandler>;
 }
@@ -278,9 +339,32 @@ function BookmarkCard({
   onDragEnd,
   onMenuOpenChange,
   onAssignFolder,
+  onAssignStatus,
+  statusOptions,
+  onAssignSeason,
   onRemove,
   onPlay
 }: BookmarkCardProps) {
+  const { detail: tvDetail, isLoading: seasonLoading } = useContentDetail(
+    item.tmdbId,
+    item.type,
+    isMenuOpen && item.type === "tv",
+    false
+  );
+  const seasonNumbers =
+    item.type !== "tv" || !tvDetail?.seasons
+      ? []
+      : [
+          ...(tvDetail.hasSpecials ? [0] : []),
+          ...Array.from({ length: tvDetail.seasons }, (_, index) => index + 1)
+        ];
+  const bookmarkSeason = item.bookmarkStatus?.season;
+  const displayedSeason =
+    bookmarkSeason === 0
+      ? "Specials"
+      : bookmarkSeason !== undefined
+        ? `Season ${bookmarkSeason}`
+        : undefined;
   const containerClass =
     layout === "grid"
       ? `relative duration-150 ${
@@ -339,6 +423,12 @@ function BookmarkCard({
                 isOpen={isMenuOpen}
                 onOpenChange={onMenuOpenChange}
                 onAssignFolder={onAssignFolder}
+                onAssignStatus={onAssignStatus}
+                statusOptions={statusOptions}
+                seasonNumbers={seasonNumbers}
+                seasonLoading={seasonLoading}
+                selectedSeason={bookmarkSeason}
+                onAssignSeason={onAssignSeason}
                 onRemove={onRemove}
                 trigger={
                   <Button
@@ -356,10 +446,22 @@ function BookmarkCard({
           </div>
           <MovieCard
             content={item}
-            onPlay={onPlay}
+            onPlay={(tmdbId, season, episode, provider, dub, type) =>
+              onPlay(tmdbId, bookmarkSeason ?? season, episode, provider, dub, type)
+            }
             layout="grid"
             suppressHoverEffects={isMenuOpen || selectionMode}
           />
+          {bookmarkStatusLabel(item.bookmarkStatus?.value) && (
+            <Badge className="absolute bottom-2 left-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/90 text-[10px] text-foreground">
+              {bookmarkStatusLabel(item.bookmarkStatus?.value)}
+            </Badge>
+          )}
+          {displayedSeason && (
+            <Badge className="absolute bottom-2 right-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/90 text-[10px] text-foreground">
+              {displayedSeason}
+            </Badge>
+          )}
         </>
       ) : (
         <div className="flex w-full min-w-0 items-center gap-4">
@@ -389,7 +491,7 @@ function BookmarkCard({
                     e.stopPropagation();
                     onPlay(
                       item.tmdbId!,
-                      item.type === "tv" ? 1 : undefined,
+                      item.type === "tv" ? (bookmarkSeason ?? 1) : undefined,
                       item.type === "tv" ? 1 : undefined,
                       undefined,
                       undefined,
@@ -412,6 +514,20 @@ function BookmarkCard({
                 {item.type}
               </span>
             </div>
+            {(bookmarkStatusLabel(item.bookmarkStatus?.value) || displayedSeason) && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {bookmarkStatusLabel(item.bookmarkStatus?.value) && (
+                  <Badge variant="secondary" className="w-fit rounded-md text-[10px]">
+                    {bookmarkStatusLabel(item.bookmarkStatus?.value)}
+                  </Badge>
+                )}
+                {displayedSeason && (
+                  <Badge variant="secondary" className="w-fit rounded-md text-[10px]">
+                    {displayedSeason}
+                  </Badge>
+                )}
+              </div>
+            )}
           </div>
 
           {!selectionMode && (
@@ -421,6 +537,12 @@ function BookmarkCard({
                 isOpen={isMenuOpen}
                 onOpenChange={onMenuOpenChange}
                 onAssignFolder={onAssignFolder}
+                onAssignStatus={onAssignStatus}
+                statusOptions={statusOptions}
+                seasonNumbers={seasonNumbers}
+                seasonLoading={seasonLoading}
+                selectedSeason={bookmarkSeason}
+                onAssignSeason={onAssignSeason}
                 onRemove={onRemove}
                 trigger={
                   <Button
@@ -570,7 +692,7 @@ export function BookmarkPage() {
   const { settings, updateSetting } = useAppSettings();
   const navigate = useNavigate();
   const { user } = useUser();
-  const initialFilters = getStoredFilters();
+  const initialFilters = getStoredFilters(settings.customBookmarkStatuses);
   const [folderFilter, setFolderFilter] = useState(initialFilters.folder);
   const [searchQuery, setSearchQuery] = useState(initialFilters.search);
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 180);
@@ -611,6 +733,15 @@ export function BookmarkPage() {
   const sortBy: SortOption = settings.bookmarkSort;
   const viewLayout: ViewLayout = settings.bookmarkView;
   const [listTypeFilter, setListTypeFilter] = useState<TypeFilter>(initialFilters.type);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilters.status);
+  const statusOptions = useMemo(
+    () => [
+      ...BOOKMARK_STATUSES,
+      ...settings.customBookmarkStatuses.map((value) => ({ value, label: value }))
+    ],
+    [settings.customBookmarkStatuses]
+  );
+  const updateBookmarkStatus = useUpdateBookmarkStatus();
   const [canDragCards, setCanDragCards] = useState(false);
 
   const [selectionMode, setSelectionMode] = useState(false);
@@ -635,9 +766,14 @@ export function BookmarkPage() {
     if (typeof window === "undefined") return;
     setSessionStorageItem(
       FILTER_PREF_KEY,
-      JSON.stringify({ folder: folderFilter, search: searchQuery, type: listTypeFilter })
+      JSON.stringify({
+        folder: folderFilter,
+        search: searchQuery,
+        type: listTypeFilter,
+        status: statusFilter
+      })
     );
-  }, [folderFilter, listTypeFilter, searchQuery, user?.id]);
+  }, [folderFilter, listTypeFilter, searchQuery, statusFilter, user?.id]);
 
   useEffect(() => {
     if (!bookmarkData) return;
@@ -715,6 +851,11 @@ export function BookmarkPage() {
     return bookmark.filter((item) => {
       if (dismissedBookmarkIds.has(item._id)) return false;
       const matchesType = listTypeFilter === "all" || item.type === listTypeFilter;
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "unset"
+          ? !item.bookmarkStatus?.value
+          : item.bookmarkStatus?.value === statusFilter);
       const itemFolder = item.bookmarkFolder?.trim() || "";
       const matchesFolder =
         folderFilter === "all" ||
@@ -726,9 +867,63 @@ export function BookmarkPage() {
               .toLocaleLowerCase()
               .replace(/[^\p{L}\p{N}]/gu, "")
               .includes(normalizedQuery);
-      return matchesType && matchesFolder && matchesSearch;
+      return matchesType && matchesStatus && matchesFolder && matchesSearch;
     });
-  }, [debouncedSearchQuery, dismissedBookmarkIds, folderFilter, listTypeFilter, user, bookmark]);
+  }, [
+    debouncedSearchQuery,
+    dismissedBookmarkIds,
+    folderFilter,
+    listTypeFilter,
+    statusFilter,
+    user,
+    bookmark
+  ]);
+
+  const handleAssignStatus = async (contentId: ContentId, status?: BookmarkStatus) => {
+    const previous = bookmark?.find((item) => item._id === contentId)?.bookmarkStatus;
+    const current = previous;
+    const next: BookmarkStatusState | undefined = status
+      ? { ...current, value: status }
+      : current?.season === undefined
+        ? undefined
+        : { season: current.season };
+    setBookmark((items) =>
+      items?.map((item) => (item._id === contentId ? { ...item, bookmarkStatus: next } : item))
+    );
+    try {
+      await updateBookmarkStatus(contentId, next);
+    } catch {
+      setBookmark((items) =>
+        items?.map((item) =>
+          item._id === contentId ? { ...item, bookmarkStatus: previous } : item
+        )
+      );
+      toast.error("Failed to update bookmark status");
+    }
+  };
+
+  const handleAssignSeason = async (contentId: ContentId, season?: number) => {
+    const previous = bookmark?.find((item) => item._id === contentId)?.bookmarkStatus;
+    const next: BookmarkStatusState | undefined =
+      season === undefined
+        ? previous?.value
+          ? { value: previous.value }
+          : undefined
+        : { ...previous, season };
+    setBookmark((items) =>
+      items?.map((item) => (item._id === contentId ? { ...item, bookmarkStatus: next } : item))
+    );
+    try {
+      await updateBookmarkStatus(contentId, next);
+    } catch {
+      setBookmark((items) =>
+        items?.map((item) =>
+          item._id === contentId ? { ...item, bookmarkStatus: previous } : item
+        )
+      );
+      toast.error("Failed to update target season");
+    }
+  };
 
   const sortedFilteredBookmark = useMemo(() => {
     const filtered = filteredBookmark;
@@ -1241,6 +1436,29 @@ export function BookmarkPage() {
                   </TabsList>
                 </Tabs>
               </div>
+              <div className="flex items-center gap-2 overflow-x-auto">
+                <span className="shrink-0 text-xs text-muted-foreground">Status</span>
+                <Tabs
+                  value={statusFilter}
+                  onValueChange={(value) => setStatusFilter(value as StatusFilter)}
+                >
+                  <TabsList className="h-10 rounded-xl border border-border/65 bg-muted/45 p-1">
+                    {[
+                      { value: "all", label: "All" },
+                      ...statusOptions,
+                      { value: "unset", label: "No status" }
+                    ].map(({ value, label }) => (
+                      <TabsTrigger
+                        key={value}
+                        value={value}
+                        className="whitespace-nowrap rounded-lg px-3 text-xs data-selected:bg-primary data-selected:text-primary-foreground"
+                      >
+                        {label}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
               <div className="flex items-center justify-between gap-3">
                 <div className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
                   {filteredBookmark.length} titles
@@ -1350,6 +1568,7 @@ export function BookmarkPage() {
                     onClick={() => {
                       setSearchQuery("");
                       setListTypeFilter("all");
+                      setStatusFilter("all");
                       setFolderFilter("all");
                     }}
                   >
@@ -1393,6 +1612,23 @@ export function BookmarkPage() {
                       onMenuOpenChange={(open) => setFolderMenuForContentId(open ? item._id : null)}
                       onAssignFolder={async (folder) => {
                         await handleAssignFolder(item._id, folder);
+                        setFolderMenuForContentId(null);
+                      }}
+                      onAssignStatus={async (status) => {
+                        await handleAssignStatus(item._id, status);
+                        setFolderMenuForContentId(null);
+                      }}
+                      statusOptions={
+                        item.bookmarkStatus?.value &&
+                        !statusOptions.some((option) => option.value === item.bookmarkStatus?.value)
+                          ? [
+                              ...statusOptions,
+                              { value: item.bookmarkStatus.value, label: item.bookmarkStatus.value }
+                            ]
+                          : statusOptions
+                      }
+                      onAssignSeason={async (season) => {
+                        await handleAssignSeason(item._id, season);
                         setFolderMenuForContentId(null);
                       }}
                       onRemove={async () => {

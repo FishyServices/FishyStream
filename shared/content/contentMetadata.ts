@@ -62,11 +62,17 @@ export interface BookmarkGridItem {
   posterUrl: string;
   tmdbId?: string;
   bookmarkFolder?: string;
+  bookmarkStatus?: BookmarkStatusState;
   genre?: string[];
   year?: number;
   voteAverage?: number;
   isAnime?: boolean;
   animeIds?: Array<{ number: number; anilistId?: string; malId?: number }>;
+}
+
+export interface BookmarkStatusState {
+  value?: string;
+  season?: number;
 }
 
 export interface WatchHistoryItemMeta extends ContentCard {

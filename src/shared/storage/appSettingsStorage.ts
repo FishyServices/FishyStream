@@ -53,6 +53,16 @@ export function parseAppSettings(value: unknown): AppSettings {
     defaultTVSort: choose(value.defaultTVSort, SORTS, DEFAULT_APP_SETTINGS.defaultTVSort),
     bookmarkSort: choose(value.bookmarkSort, BOOKMARK_SORTS, DEFAULT_APP_SETTINGS.bookmarkSort),
     bookmarkView: choose(value.bookmarkView, BOOKMARK_VIEWS, DEFAULT_APP_SETTINGS.bookmarkView),
+    customBookmarkStatuses: Array.isArray(value.customBookmarkStatuses)
+      ? Array.from(
+          new Set(
+            value.customBookmarkStatuses
+              .filter((status): status is string => typeof status === "string")
+              .map((status) => status.trim().replace(/\s+/g, " ").slice(0, 32))
+              .filter(Boolean)
+          )
+        ).slice(0, 10)
+      : DEFAULT_APP_SETTINGS.customBookmarkStatuses,
     defaultProvider: choose(value.defaultProvider, PROVIDERS, DEFAULT_APP_SETTINGS.defaultProvider),
     autoPlayHeroTrailer: chooseBoolean(
       value.autoPlayHeroTrailer,

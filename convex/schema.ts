@@ -26,7 +26,8 @@ export default defineSchema({
     clerkUserId: v.string(),
     contentId: v.string(),
     addedAt: v.number(),
-    folder: v.optional(v.string())
+    folder: v.optional(v.string()),
+    status: v.optional(v.object({ value: v.optional(v.string()), season: v.optional(v.number()) }))
   })
     .index("by_clerk_content", ["clerkUserId", "contentId"])
     .index("by_clerk_added", ["clerkUserId", "addedAt"])

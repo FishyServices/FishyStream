@@ -1,4 +1,4 @@
-import type { ContentId, BookmarkGridItem } from "@content/contentMetadata";
+import type { BookmarkStatusState, ContentId, BookmarkGridItem } from "@content/contentMetadata";
 import {
   getBookmarkIds,
   getBookmarkSnapshots,
@@ -7,6 +7,18 @@ import {
 } from "@/shared/storage/viewerStateStorage";
 
 export const guestBookmarkPersistence = {
+  setStatus(contentId: ContentId, status?: BookmarkStatusState): void {
+    const snapshots = getBookmarkSnapshots();
+    const snapshot = snapshots[contentId];
+    if (!snapshot) return;
+    if (status?.value || status?.season !== undefined) {
+      snapshots[contentId] = { ...snapshot, bookmarkStatus: status };
+    } else {
+      const { bookmarkStatus: _previous, ...rest } = snapshot;
+      snapshots[contentId] = rest;
+    }
+    setBookmarkSnapshots(snapshots);
+  },
   setFolder(contentId: ContentId, folder?: string): void {
     const snapshots = getBookmarkSnapshots();
     const snapshot = snapshots[contentId];
@@ -56,6 +68,7 @@ export function listGuestBookmark(): BookmarkGridItem[] {
         posterUrl: snapshot.posterUrl,
         tmdbId: snapshot.tmdbId,
         bookmarkFolder: snapshot.bookmarkFolder,
+        bookmarkStatus: snapshot.bookmarkStatus,
         genre: snapshot.genre,
         year: snapshot.year,
         voteAverage: snapshot.voteAverage,

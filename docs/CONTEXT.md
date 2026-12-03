@@ -20,7 +20,7 @@ Use these terms when describing code and tests.
 
 ## Viewer state
 
-**Bookmark** is a viewer's saved content, optionally grouped into folders.
+**Bookmark** is a viewer's saved content, optionally grouped into folders, assigned a built-in or custom watch status, and targeted at one TV season.
 
 **Watch history** is the viewer's recorded playback state, including completion and episode position.
 

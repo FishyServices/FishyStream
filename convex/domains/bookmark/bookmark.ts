@@ -50,7 +50,7 @@ function locateContent(ctx: QueryCtx, contentId: string) {
 }
 
 function buildGridItem(
-  entry: { contentId: string; folder?: string },
+  entry: { contentId: string; folder?: string; status?: { value?: string; season?: number } },
   content: {
     title: string;
     posterUrl: string;
@@ -66,12 +66,20 @@ function buildGridItem(
     posterUrl: fromImageWire(content.posterUrl),
     tmdbId: parsed?.tmdbId || "",
     bookmarkFolder: entry.folder,
+    bookmarkStatus: entry.status,
     isAnime: content.isAnime,
     animeIds: content.animeIds
   };
 }
 
-async function hydrate(ctx: QueryCtx, entries: Array<{ contentId: string; folder?: string }>) {
+async function hydrate(
+  ctx: QueryCtx,
+  entries: Array<{
+    contentId: string;
+    folder?: string;
+    status?: { value?: string; season?: number };
+  }>
+) {
   const uniqueContentIds = Array.from(new Set(entries.map((entry) => entry.contentId)));
   const resolved = await Promise.all(
     uniqueContentIds.map(
@@ -172,10 +180,16 @@ async function ensureCountsDoc(ctx: MutationCtx, clerkUserId: string) {
   return getOrThrow(ctx, _id);
 }
 
-async function addContentId(ctx: MutationCtx, clerkUserId: string, contentId: string) {
-  const idsDoc = await ensureIdsDoc(ctx, clerkUserId);
+async function addContentId(
+  ctx: MutationCtx,
+  clerkUserId: string,
+  contentId: string,
+  existingIdsDoc?: Awaited<ReturnType<typeof ensureIdsDoc>>,
+  existingCountsDoc?: Awaited<ReturnType<typeof ensureCountsDoc>>
+) {
+  const idsDoc = existingIdsDoc ?? (await ensureIdsDoc(ctx, clerkUserId));
   await ctx.db.patch(idsDoc._id, { contentIds: [...idsDoc.contentIds, contentId] });
-  const countsDoc = await ensureCountsDoc(ctx, clerkUserId);
+  const countsDoc = existingCountsDoc ?? (await ensureCountsDoc(ctx, clerkUserId));
   await ctx.db.patch(countsDoc._id, {
     total: countsDoc.total + 1,
     unsorted: countsDoc.unsorted + 1
@@ -413,6 +427,7 @@ export const toggleBookmarkEntry = viewerMutation({
     title: v.string(),
     posterUrl: v.string(),
     isAnime: v.optional(v.boolean()),
+    status: v.optional(v.object({ value: v.optional(v.string()), season: v.optional(v.number()) })),
     animeIds: v.array(
       v.object({
         number: v.number(),
@@ -436,8 +451,8 @@ export const toggleBookmarkEntry = viewerMutation({
     }
     if (alreadyIn) return;
 
-    await ensureIdsDoc(ctx, ctx.viewerId);
-    await ensureCountsDoc(ctx, ctx.viewerId);
+    const idsDoc = await ensureIdsDoc(ctx, ctx.viewerId);
+    const countsDoc = await ensureCountsDoc(ctx, ctx.viewerId);
 
     const wirePoster = toImageWire(args.posterUrl);
     const content = await locateContent(ctx, args.contentId);
@@ -467,9 +482,10 @@ export const toggleBookmarkEntry = viewerMutation({
     await ctx.db.insert("bookmark", {
       clerkUserId: ctx.viewerId,
       contentId: args.contentId,
-      addedAt: Date.now()
+      addedAt: Date.now(),
+      ...(args.status ? { status: args.status } : {})
     });
-    await addContentId(ctx, ctx.viewerId, args.contentId);
+    await addContentId(ctx, ctx.viewerId, args.contentId, idsDoc, countsDoc);
   }
 });
 
@@ -510,5 +526,25 @@ export const setBookmarkFolder = viewerMutation({
     if (entry.folder === normalized) return;
     await ctx.db.patch(entry._id, { folder: normalized, addedAt: Date.now() });
     await moveFolderCounts(ctx, clerkUserId, entry.folder, normalized, 1);
+  }
+});
+
+export const setBookmarkStatus = viewerMutation({
+  args: {
+    contentId: v.string(),
+    status: v.union(
+      v.object({ value: v.optional(v.string()), season: v.optional(v.number()) }),
+      v.null()
+    )
+  },
+  handler: async (ctx, { contentId, status }) => {
+    const entry = await locateEntry(ctx, ctx.viewerId, contentId);
+    if (!entry) throw new Error("Bookmark item not found");
+    if (
+      entry.status?.value === (status ?? undefined)?.value &&
+      entry.status?.season === (status ?? undefined)?.season
+    )
+      return;
+    await ctx.db.patch(entry._id, { status: status ?? undefined });
   }
 });

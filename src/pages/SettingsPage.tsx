@@ -311,6 +311,86 @@ function SelectLine({
   );
 }
 
+function BookmarkStatusSettings() {
+  const { settings, updateSetting } = useAppSettings();
+  const [draft, setDraft] = useState("");
+  const addStatus = () => {
+    const next = draft.trim().replace(/\s+/g, " ").slice(0, 32);
+    if (!next || settings.customBookmarkStatuses.length >= 10) return;
+    const isDuplicate = settings.customBookmarkStatuses.some(
+      (status) => status.toLocaleLowerCase() === next.toLocaleLowerCase()
+    );
+    const builtIns = ["Want to watch", "Waiting for release", "Watching"];
+    if (
+      isDuplicate ||
+      builtIns.some((status) => status.toLocaleLowerCase() === next.toLocaleLowerCase())
+    ) {
+      toast.info("That bookmark status already exists");
+      return;
+    }
+    updateSetting("customBookmarkStatuses", [...settings.customBookmarkStatuses, next]);
+    setDraft("");
+  };
+
+  return (
+    <div className="border-t border-border/60 pt-4">
+      <h3 className="text-sm font-medium text-foreground">Custom bookmark statuses</h3>
+      <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">
+        Add your own labels to the status menu, such as “On hold” or “Rewatch”. These are saved in
+        this app’s settings.
+      </p>
+      <div className="mt-3 flex max-w-lg gap-2">
+        <Input
+          value={draft}
+          maxLength={32}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              addStatus();
+            }
+          }}
+          placeholder="Add a status"
+          aria-label="New bookmark status"
+          className="border-border/70 bg-background/65"
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={addStatus}
+          disabled={!draft.trim() || settings.customBookmarkStatuses.length >= 10}
+        >
+          Add
+        </Button>
+      </div>
+      {settings.customBookmarkStatuses.length > 0 && (
+        <ul className="mt-3 flex max-w-lg flex-col divide-y divide-border/50 rounded-lg border border-border/60 px-3">
+          {settings.customBookmarkStatuses.map((status) => (
+            <li key={status} className="flex min-h-10 items-center justify-between gap-3 py-1">
+              <span className="text-sm text-foreground">{status}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground hover:text-destructive"
+                aria-label={`Remove ${status} status`}
+                onClick={() =>
+                  updateSetting(
+                    "customBookmarkStatuses",
+                    settings.customBookmarkStatuses.filter((value) => value !== status)
+                  )
+                }
+              >
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function ProviderSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const providerGroups = useMemo(() => getGroupedProviders(STREAM_PROVIDERS), []);
   const selected = value === "auto" ? null : getProviderByKey(value);
@@ -1144,6 +1224,7 @@ export function SettingsPage() {
                 { value: "title-za", label: "Title Z → A" }
               ]}
             />
+            <BookmarkStatusSettings />
             <SelectLine
               title="Default bookmark layout"
               hint="Choose the layout used for saved titles."

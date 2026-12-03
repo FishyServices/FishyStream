@@ -1,4 +1,9 @@
-import { parseContentId, type ContentId, type ContentType } from "@content/contentMetadata";
+import {
+  parseContentId,
+  type BookmarkStatusState,
+  type ContentId,
+  type ContentType
+} from "@content/contentMetadata";
 import type { AnimeReleaseScheduleEntry } from "@fishy/providers/anime";
 import {
   getLocalStorageItem,
@@ -15,6 +20,7 @@ export type LocalContentSnapshot = {
   year?: number;
   voteAverage?: number;
   bookmarkFolder?: string;
+  bookmarkStatus?: BookmarkStatusState;
   isAnime?: boolean;
   animeIds?: Array<{ number: number; anilistId?: string; malId?: number }>;
 };
@@ -35,6 +41,14 @@ function isLocalContentSnapshot(value: unknown): value is LocalContentSnapshot {
     (value.year === undefined || typeof value.year === "number") &&
     (value.voteAverage === undefined || typeof value.voteAverage === "number") &&
     (value.bookmarkFolder === undefined || typeof value.bookmarkFolder === "string") &&
+    (value.bookmarkStatus === undefined ||
+      (isRecord(value.bookmarkStatus) &&
+        (value.bookmarkStatus.value === undefined ||
+          typeof value.bookmarkStatus.value === "string") &&
+        (value.bookmarkStatus.season === undefined ||
+          (typeof value.bookmarkStatus.season === "number" &&
+            Number.isInteger(value.bookmarkStatus.season) &&
+            value.bookmarkStatus.season >= 0)))) &&
     (value.isAnime === undefined || typeof value.isAnime === "boolean") &&
     (value.animeIds === undefined ||
       (Array.isArray(value.animeIds) &&

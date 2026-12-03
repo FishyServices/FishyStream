@@ -21,6 +21,7 @@ export interface AppSettings {
   defaultTVSort: ContentSort;
   bookmarkSort: BookmarkSort;
   bookmarkView: BookmarkView;
+  customBookmarkStatuses: string[];
   defaultProvider: ProviderKey | "auto";
   autoPlayHeroTrailer: boolean;
   heroTrailerMuted: boolean;
@@ -62,6 +63,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultTVSort: "popular",
   bookmarkSort: "recently",
   bookmarkView: "grid",
+  customBookmarkStatuses: [],
   defaultProvider: "auto",
   autoPlayHeroTrailer: false,
   heroTrailerMuted: true,
