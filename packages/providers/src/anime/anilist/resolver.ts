@@ -14,7 +14,7 @@ import type {
   AniListSeasonQuery
 } from "./types.js";
 
-const SERIES_FORMATS: ReadonlySet<string> = new Set(["TV", "TV_SHORT", "ONA"]);
+const SERIES_FORMATS: ReadonlySet<string> = new Set(["TV", "TV_SHORT", "ONA", "OVA"]);
 
 const SEARCH_FIELDS = `id format startDate { year month day } title { romaji english native } synonyms episodes duration`;
 
