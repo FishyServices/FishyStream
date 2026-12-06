@@ -20,6 +20,19 @@ const streamMalPath = languageSegmentPath("/stream/mal");
 const embedAniPath = languageSegmentPath("/embed/ani");
 const embedMalPath = languageSegmentPath("/embed/mal");
 
+const donghuaStreamAnimePath: AnimePath = (_id, season, episode, _dub, context) => {
+  const title = context?.title?.trim();
+  if (!title) return "/";
+  const seasonTitle = /season\s*\d+/i.test(title) || season <= 1 ? title : `${title} Season ${season}`;
+  const slug = seasonTitle
+    .normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+  return `/${slug}-episode-${episode}-multiple-subtitles/`;
+};
+
 export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
   defineProvider({
     key: "111movies",
@@ -124,6 +137,18 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     },
     ...embedPaths,
     animePath: dubQueryPath("/embed/anime")
+  }),
+  defineProvider({
+    key: "donghuastream",
+    name: "DonghuaStream",
+    category: "primary_anime",
+    idType: "tmdb",
+    website: "https://donghuastream.org",
+    animeOnly: true,
+    animeIdType: "anilist",
+    canBeScraped: true,
+    ...animeOnlyPaths(donghuaStreamAnimePath),
+    animePath: donghuaStreamAnimePath
   }),
   defineProvider({
     key: "filmu",

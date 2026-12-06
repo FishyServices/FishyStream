@@ -6,6 +6,7 @@ export type ProviderKey =
   | "aniembed"
   | "cinesrc"
   | "cinezo"
+  | "donghuastream"
   | "direct"
   | "filmu"
   | "megavid"
@@ -79,14 +80,24 @@ export type ProviderUrlParams<TParams extends ProviderParamsDef> = Partial<
 
 export type MoviePath = (id: string) => string;
 export type TvPath = (id: string, season: number, episode: number) => string;
-export type AnimePath = (id: string, season: number, episode: number, dub?: boolean) => string;
+export interface AnimePathContext {
+  title?: string;
+}
+export type AnimePath = (
+  id: string,
+  season: number,
+  episode: number,
+  dub?: boolean,
+  context?: AnimePathContext
+) => string;
 
 export type AnimeUrlBuilder<TParams extends ProviderParamsDef = ProviderParamsDef> = (
   id: string,
   season: number,
   episode: number,
   dub?: boolean,
-  params?: ProviderUrlParams<TParams>
+  params?: ProviderUrlParams<TParams>,
+  context?: AnimePathContext
 ) => string;
 
 export interface ProviderCatalogEntry<TParams extends ProviderParamsDef = ProviderParamsDef> {

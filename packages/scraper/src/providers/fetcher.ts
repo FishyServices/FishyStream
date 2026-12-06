@@ -59,8 +59,11 @@ export async function fetchWithRetry(url: string, headers: StreamHeaders = {}): 
   throw new Error("Provider retry loop did not return a response");
 }
 
-export async function resolveProvider(url: string): Promise<Stream | null> {
-  const response = await fetchWithRetry(url);
+export async function resolveProvider(
+  url: string,
+  headers: StreamHeaders = {}
+): Promise<Stream | null> {
+  const response = await fetchWithRetry(url, headers);
   if (!response.ok) return null;
   const contentType = response.headers.get("content-type") ?? "";
   if (/mpegurl|m3u8/i.test(contentType)) {

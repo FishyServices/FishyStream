@@ -76,8 +76,8 @@ export function defineProvider<TParams extends ProviderParamsDef>(
     getTVUrl: (id, season, episode, params) =>
       resolveUrl(baseUrl, tvPath(id, season, episode), params),
     getAnimeTVUrl: animePath
-      ? (id, season, episode, dub, params) =>
-          resolveUrl(baseUrl, animePath(id, season, episode, dub), params)
+      ? (id, season, episode, dub, params, context) =>
+          resolveUrl(baseUrl, animePath(id, season, episode, dub, context), params)
       : undefined,
     getMalAnimeTVUrl: malAnimePath
       ? (id, season, episode, dub, params) =>

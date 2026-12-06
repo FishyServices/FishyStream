@@ -12,8 +12,14 @@ export function isHttpUrl(value: string): boolean {
 export function mediaTypeFor(url: string, hint?: unknown): MediaType | null {
   if (typeof hint === "string" && /m3u8|mpegurl|hls/i.test(hint)) return "hls";
   if (typeof hint === "string" && /mp4|webm|video|file/i.test(hint)) return "file";
-  if (/\.m3u8(?:[?#]|$)/i.test(url)) return "hls";
-  if (/\.(?:mp4|webm)(?:[?#]|$)/i.test(url)) return "file";
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  if (/\.m3u8$/i.test(pathname)) return "hls";
+  if (/\.(?:mp4|webm)$/i.test(pathname)) return "file";
   return null;
 }
 
@@ -81,7 +87,11 @@ export function findMedia(
 }
 
 export function findMediaInText(text: string, base: string): Stream | null {
-  const normalized = text.replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+  const normalized = text
+    .replace(/\\u0026/g, "&")
+    .replace(/\\\//g, "/")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"');
   const urls = normalized.match(/(?:https?:)?\/\/[^\s"'`<>\\]+/gi) ?? [];
   for (const raw of urls) {
     const candidate = raw.startsWith("//") ? `https:${raw}` : raw;

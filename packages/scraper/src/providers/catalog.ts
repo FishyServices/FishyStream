@@ -21,6 +21,11 @@ import { resolveAniEmbed } from "./catalog/aniEmbed";
 import { resolveCinezo } from "./catalog/cinezo";
 import { resolveTryEmbed } from "./catalog/broken/tryEmbed";
 import { getFilmuSourceOptions, resolveFilmu, resolveFilmuSource } from "./catalog/filmu";
+import {
+  getDonghuaStreamSourceOptions,
+  resolveDonghuaStream,
+  resolveDonghuaStreamSource
+} from "./catalog/donghuaStream";
 import type { Stream, StreamSourceOption } from "../types";
 
 export type Provider = {
@@ -160,6 +165,14 @@ const filmuProvider: Provider = {
   resolveSource: resolveFilmuSource
 };
 
+const donghuaStreamProvider: Provider = {
+  id: "donghuastream",
+  matches: (url) => url.hostname === "donghuastream.org",
+  resolve: resolveDonghuaStream,
+  sourceOptions: getDonghuaStreamSourceOptions,
+  resolveSource: resolveDonghuaStreamSource
+};
+
 const genericProvider: Provider = {
   id: "direct-fetch",
   matches: () => true,
@@ -185,6 +198,7 @@ export const providers: readonly Provider[] = [
   cinezoProvider,
   tryEmbedProvider,
   filmuProvider,
+  donghuaStreamProvider,
   genericProvider
 ];
 

@@ -142,9 +142,12 @@ export function createSourceBuilder(
 
     const sources = STREAM_PROVIDERS.flatMap((provider) => {
       if (provider.animeOnly) {
+        if (provider.key === "donghuastream" && !title?.trim()) return [];
         const route = resolveAnimeRoute(provider, providerIdType);
         const id = route?.useMal ? animeAddress?.malId : animeAddress?.anilistId;
-        return route && id ? buildProviderSources(provider, route.build(id, 1, 1, dub)) : [];
+        return route && id
+          ? buildProviderSources(provider, route.build(id, 1, 1, dub, undefined, { title }))
+          : [];
       }
       const id = getProviderId(provider, imdbId, tmdbId);
       return id ? buildProviderSources(provider, provider.getMovieUrl(id)) : [];
@@ -215,6 +218,7 @@ export function createSourceBuilder(
 
     for (const provider of STREAM_PROVIDERS) {
       if (provider.animeOnly && !isAnime) continue;
+      if (provider.key === "donghuastream" && !title?.trim()) continue;
 
       const route = isAnime ? resolveAnimeRoute(provider, providerIdType) : undefined;
       if (route) {
@@ -224,7 +228,10 @@ export function createSourceBuilder(
         if (!address || !id) continue;
         const mapped = mapCanonicalToProviderOrder(tmdbId, provider.name, requested);
         sources.push(
-          ...buildProviderSources(provider, route.build(id, mapped.season, address.episode, dub))
+          ...buildProviderSources(
+            provider,
+            route.build(id, mapped.season, address.episode, dub, undefined, { title })
+          )
         );
         continue;
       }
