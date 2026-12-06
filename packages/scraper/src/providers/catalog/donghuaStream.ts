@@ -1,5 +1,6 @@
-import { INSECURE_TLS, isPlayableStream, resolveProvider } from "../fetcher";
-import { originHeaders, resolveMedia } from "../media";
+import { INSECURE_TLS } from "../fetcher";
+import { originHeaders } from "../media";
+import { resolvePlayer } from "../players";
 import type { Stream, StreamSourceOption } from "../../types";
 
 const ORIGIN = "https://donghuastream.org";
@@ -81,90 +82,13 @@ export async function getDonghuaStreamSourceOptions(target: string): Promise<Str
   return servers?.map(({ key, label }) => ({ key, name: label })) ?? [];
 }
 
-async function resolveEmbed(url: string): Promise<Stream | null> {
-  const embedUrl = new URL(url);
-  const host = embedUrl.hostname;
-  if (/\.(?:mp4|webm)$/i.test(embedUrl.pathname)) {
-    const media = resolveMedia(url, url, "file");
-    if (!media) return null;
-    const directFile = { ...media, headers: { ...media.headers, Referer: `${ORIGIN}/` } };
-    return (await isPlayableStream(directFile)) ? directFile : null;
-  }
-  if (/dailymotion\.com$/i.test(host)) {
-    const response = await fetch(url, {
-      headers: { ...originHeaders(ORIGIN) },
-      redirect: "follow",
-      ...INSECURE_TLS
-    });
-    if (!response.ok) return null;
-    const html = await response.text();
-    const configText = html.match(/window\.__PLAYER_CONFIG__\s*=\s*({.*?});\s*<\/script>/s)?.[1];
-    let streamUrl: string | undefined;
-    if (configText) {
-      try {
-        const config: unknown = JSON.parse(configText);
-        if (typeof config === "object" && config !== null && "criticalMetadata" in config) {
-          const metadata = config.criticalMetadata;
-          if (typeof metadata === "object" && metadata !== null && "stream" in metadata) {
-            const stream = metadata.stream;
-            if (
-              typeof stream === "object" &&
-              stream !== null &&
-              "url" in stream &&
-              typeof stream.url === "string"
-            )
-              streamUrl = stream.url;
-          }
-        }
-      } catch {}
-    }
-    streamUrl ??= html.match(/"manifestUrl":"([^"]+)"/)?.[1];
-    if (!streamUrl) return null;
-    const media = resolveMedia(streamUrl.replace(/\\\//g, "/"), url, "hls");
-    if (!media) return null;
-    const result = { ...media, headers: { Referer: "https://geo.dailymotion.com/" } };
-    return (await isPlayableStream(result)) ? result : null;
-  }
-  if (/rumble\.com$/i.test(host)) {
-    const response = await fetch(url, {
-      headers: { ...originHeaders(ORIGIN) },
-      redirect: "follow",
-      ...INSECURE_TLS
-    });
-    if (!response.ok) return null;
-    const html = await response.text();
-    const configText = html.match(/m\.f\["([^"]+)"\]\s*=\s*({[^;]+);/)?.[2];
-    const raw =
-      configText?.match(/"hls":\{"url":"([^"]+)"/)?.[1] ??
-      configText?.match(/"(\d+)":\{"url":"([^"]+)"/)?.[2] ??
-      html.match(/"tar":\{"url":"([^"]+)"/)?.[1];
-    if (!raw) return null;
-    const media = resolveMedia(raw.replace(/\\\//g, "/"), url, "hls");
-    if (!media) return null;
-    const result = { ...media, headers: { Referer: "https://rumble.com/" } };
-    return (await isPlayableStream(result)) ? result : null;
-  }
-  const stream = await resolveProvider(url, { Referer: `${new URL(url).origin}/` });
-  if (!stream) return null;
-  const result = {
-    ...stream,
-    headers: { ...stream.headers, Referer: `${new URL(url).origin}/` }
-  };
-  return (await isPlayableStream(result)) ? result : null;
-}
-
 export async function resolveDonghuaStreamSource(
   target: string,
   sourceKey: string
 ): Promise<Stream | null> {
-  const servers = await loadServers(target);
-  const server = servers?.find((item) => item.key === sourceKey);
+  const server = (await loadServers(target))?.find((item) => item.key === sourceKey);
   if (!server) return null;
-  try {
-    return await resolveEmbed(server.url);
-  } catch {
-    return null;
-  }
+  return resolvePlayer(server.url, `${ORIGIN}/`).catch(() => null);
 }
 
 export async function resolveDonghuaStream(target: string): Promise<Stream | null> {
@@ -177,21 +101,10 @@ export async function resolveDonghuaStream(target: string): Promise<Stream | nul
   if (pageUrl.protocol !== "https:" || pageUrl.hostname !== "donghuastream.org" || pageUrl.port)
     return null;
 
-  try {
-    const servers = await loadServers(pageUrl.href);
-    for (const { url } of servers ?? []) {
-      try {
-        const stream = await resolveEmbed(url);
-        if (stream) {
-          return {
-            ...stream,
-            headers: { ...originHeaders(url), ...stream.headers }
-          };
-        }
-      } catch {}
-    }
-    return null;
-  } catch {
-    return null;
+  const servers = await loadServers(pageUrl.href);
+  for (const server of servers ?? []) {
+    const stream = await resolvePlayer(server.url, `${ORIGIN}/`).catch(() => null);
+    if (stream) return stream;
   }
+  return null;
 }

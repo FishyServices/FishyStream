@@ -13,8 +13,10 @@ import type { AnimePath, ProviderCatalogEntry } from "./types.js";
 const aniembedPath: AnimePath = (id, _season, episode, dub) =>
   `/e/${id}/${episode}?lang=${dub ? "dub" : "sub"}`;
 
-const aniPath = languageSegmentPath("/ani");
-const malPath = languageSegmentPath("/mal");
+const megaVidAniPath: AnimePath = (id, _season, episode, dub) =>
+  `/ani/${id}/${episode}/${dub ? "dub" : "sub"}/source?axsv=loli`;
+const megaVidMalPath: AnimePath = (id, _season, episode, dub) =>
+  `/mal/${id}/${episode}/${dub ? "dub" : "sub"}/source?axsv=loli`;
 const streamAniPath = languageSegmentPath("/stream/ani");
 const streamMalPath = languageSegmentPath("/stream/mal");
 const embedAniPath = languageSegmentPath("/embed/ani");
@@ -23,7 +25,8 @@ const embedMalPath = languageSegmentPath("/embed/mal");
 const donghuaStreamAnimePath: AnimePath = (_id, season, episode, _dub, context) => {
   const title = context?.title?.trim();
   if (!title) return "/";
-  const seasonTitle = /season\s*\d+/i.test(title) || season <= 1 ? title : `${title} Season ${season}`;
+  const seasonTitle =
+    /season\s*\d+/i.test(title) || season <= 1 ? title : `${title} Season ${season}`;
   const slug = seasonTitle
     .normalize("NFKD")
     .replace(/\p{Diacritic}/gu, "")
@@ -65,8 +68,8 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     website: "https://aniembed.se",
     animeOnly: true,
     animeIdType: "anilist",
-    dubSupport: true,
     canBeScraped: true,
+    dubSupport: true,
     params: {
       autoplay: { type: "boolean" },
       t: { type: "time" }
@@ -172,14 +175,15 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     animeOnly: true,
     animeIdType: "anilist",
     dubSupport: true,
+    canBeScraped: true,
     progress: {},
     params: {
       color: { type: "hex" },
       autoplay: { type: "boolean" }
     },
-    ...animeOnlyPaths(aniPath),
-    animePath: aniPath,
-    malAnimePath: malPath
+    ...animeOnlyPaths(megaVidAniPath),
+    animePath: megaVidAniPath,
+    malAnimePath: megaVidMalPath
   }),
   defineProvider({
     key: "megaplay",
@@ -209,7 +213,8 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     idType: "tmdb",
     website: "https://zokoanime.video",
     animeOnly: true,
-    animeIdType: "anilist",
+    animeIdType: "same",
+    canBeScraped: true,
     dubSupport: true,
     progress: { resumeParam: "time" },
     params: {
@@ -221,8 +226,7 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
       asi: { type: "boolean" },
       autonext: { type: "boolean", default: false }
     },
-    ...animeOnlyPaths(streamAniPath),
-    animePath: streamAniPath,
+    ...animeOnlyPaths(streamMalPath),
     malAnimePath: streamMalPath
   }),
   defineProvider({

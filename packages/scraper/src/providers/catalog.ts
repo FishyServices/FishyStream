@@ -5,6 +5,7 @@ import {
   resolve111MoviesSource
 } from "./catalog/111Movies";
 import { resolveMegaPlay } from "./catalog/megaPlay";
+import { resolveMegaVid } from "./catalog/megaVid";
 import { resolvePeachify } from "./catalog/broken/peachify";
 import { resolveVaplayer } from "./catalog/broken/vaplayer";
 import { resolveVideasy } from "./catalog/broken/videasy";
@@ -21,6 +22,7 @@ import { resolveAniEmbed } from "./catalog/aniEmbed";
 import { resolveCinezo } from "./catalog/cinezo";
 import { resolveTryEmbed } from "./catalog/broken/tryEmbed";
 import { getFilmuSourceOptions, resolveFilmu, resolveFilmuSource } from "./catalog/filmu";
+import { resolveZokoAnime } from "./catalog/zokoAnime";
 import {
   getDonghuaStreamSourceOptions,
   resolveDonghuaStream,
@@ -54,6 +56,18 @@ const megaPlayProvider: Provider = {
   id: "megaplay",
   matches: (url) => url.hostname === "megaplay.buzz",
   resolve: resolveMegaPlay
+};
+
+const megaVidProvider: Provider = {
+  id: "megavid",
+  matches: (url) => url.hostname === "megavid.buzz",
+  resolve: resolveMegaVid
+};
+
+const zokoAnimeProvider: Provider = {
+  id: "zokoanime",
+  matches: (url) => url.hostname === "zokoanime.video",
+  resolve: resolveZokoAnime
 };
 
 const vidRockProvider: Provider = {
@@ -183,6 +197,8 @@ export const providers: readonly Provider[] = [
   oneOneOneMoviesProvider,
   vidNestProvider,
   megaPlayProvider,
+  megaVidProvider,
+  zokoAnimeProvider,
   vidRockProvider,
   vidLoveProvider,
   peachifyProvider,

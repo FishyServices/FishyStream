@@ -62,6 +62,9 @@ function resolveAnimeRoute(
   provider: ProviderCatalogEntry,
   kind: AnimeIdKind
 ): AnimeRoute | undefined {
+  if (provider.animeIdType === "same" && provider.getMalAnimeTVUrl) {
+    return { useMal: true, build: provider.getMalAnimeTVUrl };
+  }
   if (kind === "mal" && provider.getMalAnimeTVUrl) {
     return { useMal: true, build: provider.getMalAnimeTVUrl };
   }
@@ -138,6 +141,17 @@ export function createSourceBuilder(
               year,
               episode: 1
             });
+      if (animeAddress && !animeAddress.malId) {
+        animeAddress =
+          (await lookupAddress({
+            anilistId: animeAddress.anilistId,
+            title,
+            mediaType: "movie",
+            season: 1,
+            year,
+            episode: animeAddress.episode
+          })) ?? animeAddress;
+      }
     }
 
     const sources = STREAM_PROVIDERS.flatMap((provider) => {
@@ -198,10 +212,31 @@ export function createSourceBuilder(
     const target = mapCanonicalToProviderOrder(tmdbId, "AniList", requested);
 
     let pendingAddress: Promise<AniListEpisodeAddress | undefined> | undefined;
+    let pendingMalAddress: Promise<AniListEpisodeAddress | undefined> | undefined;
     const loadAnimeAddress = (): Promise<AniListEpisodeAddress | undefined> => {
       if (stored && providerIdType === "anilist") {
         return Promise.resolve({
           anilistId: stored.anilistId,
+          ...(stored.malId ? { malId: String(stored.malId) } : {}),
+          episode: stored.anilistEpisodeNumber
+        });
+      }
+      return lookupAddress({
+        anilistId: stored?.anilistId ?? anilistId,
+        title,
+        mediaType: "tv",
+        season: target.season,
+        seasonTitle,
+        year,
+        episode: stored?.anilistEpisodeNumber ?? target.episode
+      });
+    };
+
+    const loadMalAddress = (): Promise<AniListEpisodeAddress | undefined> => {
+      if (stored?.malId) {
+        return Promise.resolve({
+          anilistId: stored.anilistId,
+          malId: String(stored.malId),
           episode: stored.anilistEpisodeNumber
         });
       }
@@ -222,8 +257,14 @@ export function createSourceBuilder(
 
       const route = isAnime ? resolveAnimeRoute(provider, providerIdType) : undefined;
       if (route) {
-        pendingAddress ??= loadAnimeAddress();
-        const address = await pendingAddress;
+        let address: AniListEpisodeAddress | undefined;
+        if (route.useMal) {
+          pendingMalAddress ??= loadMalAddress();
+          address = await pendingMalAddress;
+        } else {
+          pendingAddress ??= loadAnimeAddress();
+          address = await pendingAddress;
+        }
         const id = route.useMal ? address?.malId : address?.anilistId;
         if (!address || !id) continue;
         const mapped = mapCanonicalToProviderOrder(tmdbId, provider.name, requested);

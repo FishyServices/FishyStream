@@ -80,8 +80,8 @@ export function defineProvider<TParams extends ProviderParamsDef>(
           resolveUrl(baseUrl, animePath(id, season, episode, dub, context), params)
       : undefined,
     getMalAnimeTVUrl: malAnimePath
-      ? (id, season, episode, dub, params) =>
-          resolveUrl(baseUrl, malAnimePath(id, season, episode, dub), params)
+      ? (id, season, episode, dub, params, context) =>
+          resolveUrl(baseUrl, malAnimePath(id, season, episode, dub, context), params)
       : undefined
   };
 }

@@ -16,10 +16,15 @@ function requestHeaders(headers: StreamHeaders, url: string): Headers {
 
 export const INSECURE_TLS = { tls: { rejectUnauthorized: false } } as Record<string, unknown>;
 
-export async function fetchProvider(url: string, headers: StreamHeaders = {}): Promise<Response> {
+export async function fetchProvider(
+  url: string,
+  headers: StreamHeaders = {},
+  signal?: AbortSignal
+): Promise<Response> {
   const response = await fetch(url, {
     headers: requestHeaders(headers, url),
     redirect: "follow",
+    ...(signal ? { signal } : {}),
     ...INSECURE_TLS
   });
   if (![401, 403, 404].includes(response.status)) return response;
@@ -27,6 +32,7 @@ export async function fetchProvider(url: string, headers: StreamHeaders = {}): P
   return fetch(url, {
     headers: requestHeaders(fallback, url),
     redirect: "follow",
+    ...(signal ? { signal } : {}),
     ...INSECURE_TLS
   });
 }
