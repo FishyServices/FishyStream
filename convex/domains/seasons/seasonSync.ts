@@ -28,6 +28,31 @@ type SeasonPlaybackMetaResult = {
 type SeasonPlaybackMetaSyncResult =
   SeasonPlaybackMetaResult | { status: "anilist-unavailable" } | null;
 
+type StoredAnimeId = { number: number; anilistId?: string; malId?: number };
+
+function compactAnimeSeasonIds(items: StoredAnimeId[]): Array<{
+  number: number;
+  anilistId: string;
+  malId?: number;
+}> {
+  let hasPreviousMalId = false;
+  return items
+    .filter((item): item is StoredAnimeId & { anilistId: string } => Boolean(item.anilistId))
+    .sort((left, right) => left.number - right.number)
+    .filter((item) => {
+      if (item.malId !== undefined) {
+        hasPreviousMalId = true;
+        return true;
+      }
+      return !hasPreviousMalId;
+    })
+    .map((item, index) => ({
+      number: index + 1,
+      anilistId: item.anilistId,
+      ...(item.malId !== undefined ? { malId: item.malId } : {})
+    }));
+}
+
 function isAniListError(error: unknown): error is Error {
   return (
     error instanceof Error &&
@@ -91,14 +116,22 @@ export const syncAnimeSeasonPlaybackMeta = action({
     let mappings: Awaited<ReturnType<typeof buildAniListEpisodeMappings>>;
 
     try {
-      anilistId = await resolveSeasonAniListId({
+      const storedAnimeIds: StoredAnimeId[] = await ctx.runQuery(
+        internal.domains.seasons.seasons.getBookmarkAnimeIdsInternal,
+        { contentId: args.contentId }
+      );
+      const storedSeason = compactAnimeSeasonIds(storedAnimeIds).find(
+        (item) => item.number === payload.seasonNumber
+      );
+      anilistId = storedSeason?.anilistId ?? (await resolveSeasonAniListId({
         title: args.title,
         mediaType: "tv",
         season: payload.seasonNumber,
         seasonTitle: payload.name,
         year: payload.year,
         episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
-      });
+      }));
+      malId = storedSeason?.malId;
       console.info("[Anime season sync] AniList season match", {
         title: args.title,
         season: payload.seasonNumber,
@@ -114,7 +147,7 @@ export const syncAnimeSeasonPlaybackMeta = action({
           episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
         });
       }
-      if (anilistId) {
+      if (anilistId && !malId) {
         const media = await getAniListMediaById(anilistId);
         malId = media?.idMal ?? undefined;
       }

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "../../_generated/server";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
-const CURRENT_ANIME_MAPPING_VERSION = 10;
+const CURRENT_ANIME_MAPPING_VERSION = 11;
 
 const mappingValidator = v.object({
   episodeNumber: v.number(),
@@ -333,11 +333,20 @@ export const upsertAnimeSeasonMeta = internalMutation({
           ...parts,
           ...remainingParts.slice(insertAt)
         ];
-        const animeIds = orderedParts.map((part, index) => ({
-          number: index + 1,
-          anilistId: part.anilistId,
-          malId: part.malId
-        }));
+        let hasPreviousMalId = false;
+        const animeIds = orderedParts
+          .filter((part) => {
+            if (part.malId !== undefined) {
+              hasPreviousMalId = true;
+              return true;
+            }
+            return !hasPreviousMalId;
+          })
+          .map((part, index) => ({
+            number: index + 1,
+            anilistId: part.anilistId,
+            malId: part.malId
+          }));
         await ctx.db.patch(bookmarkContent._id, { animeIds });
       }
     }
@@ -485,5 +494,16 @@ export const getSeasonPlaybackMetaInternal = internalQuery({
         ? [toPlaybackMapping(episodeMapping, episodeNumber ?? episodeMapping.episodeNumber)]
         : undefined
     };
+  }
+});
+
+export const getBookmarkAnimeIdsInternal = internalQuery({
+  args: { contentId: v.string() },
+  handler: async (ctx, { contentId }) => {
+    const bookmarkContent = await ctx.db
+      .query("bookmarkContent")
+      .withIndex("by_content", (q) => q.eq("contentId", contentId))
+      .first();
+    return bookmarkContent?.animeIds ?? [];
   }
 });

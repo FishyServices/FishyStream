@@ -63,7 +63,7 @@ interface VideoPlayerProps {
 }
 
 const NEXT_EPISODE_CLICK_COOLDOWN_MS = 5000;
-const ANIME_SEASON_PLAYBACK_CACHE_VERSION = 9;
+const ANIME_SEASON_PLAYBACK_CACHE_VERSION = 11;
 
 function clamp(v: number) {
   return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;

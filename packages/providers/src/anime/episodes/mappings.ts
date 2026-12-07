@@ -105,23 +105,48 @@ export async function buildAniListEpisodeMappings(
   }
 
   const resolved = await Promise.all(
-    episodes.map(async ({ episodeNumber }): Promise<AniListEpisodeMapping | null> => {
+    episodes.map(async ({ episodeNumber }): Promise<{
+      episodeNumber: number;
+      anilistId: string;
+      episode: number;
+      malId?: string;
+    } | null> => {
       const address = await resolveAniListEpisodeAddress({
         ...seasonQuery,
         mediaType: "tv",
         anilistId,
         episode: episodeNumber + episodeOffset
       });
-      return address
-        ? {
-            episodeNumber,
-            anilistId: address.anilistId,
-            anilistEpisodeNumber: address.episode,
-            ...(address.malId ? { malId: Number(address.malId) } : {})
-          }
-        : null;
+      return address ? { ...address, episodeNumber } : null;
     })
   );
-  const mappings = resolved.filter((mapping): mapping is AniListEpisodeMapping => mapping !== null);
+
+  let currentPart: { anilistId: string; malId?: number; episode: number } | undefined;
+  const mappings = resolved.flatMap((address): AniListEpisodeMapping[] => {
+    if (!address) return [];
+
+    const malId = address.malId ? Number(address.malId) : undefined;
+    if (malId !== undefined) {
+      if (currentPart?.malId === malId) {
+        currentPart.episode += 1;
+      } else {
+        currentPart = { anilistId: address.anilistId, malId, episode: address.episode };
+      }
+    } else if (currentPart?.malId !== undefined) {
+      currentPart.episode += 1;
+    } else {
+      currentPart = { anilistId: address.anilistId, episode: address.episode };
+    }
+
+    return [
+      {
+        episodeNumber: address.episodeNumber,
+        anilistId: currentPart.anilistId,
+        anilistEpisodeNumber: currentPart.episode,
+        ...(currentPart.malId !== undefined ? { malId: currentPart.malId } : {})
+      }
+    ];
+  });
+
   return mappings.length > 0 ? mappings : undefined;
 }
