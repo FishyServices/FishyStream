@@ -164,7 +164,7 @@ export const syncOne = action({
   handler: async (ctx, args): Promise<{ synced: number; skipped: number }> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Sign in before syncing anime progress");
-    const { account, row } = await ctx.runQuery(
+    const { account, row, animeAddress } = await ctx.runQuery(
       internal.domains.accounts.animeAccounts.syncDataForViewer,
       {
         clerkUserId: identity.subject,
@@ -174,7 +174,9 @@ export const syncOne = action({
     );
     if (!account?.encryptedCredential) throw new Error("Reconnect this account before syncing");
     if (!row) return { synced: 0, skipped: 1 };
-    const matched = await syncProvider(args.provider, account.encryptedCredential, [row]);
+    const matched = await syncProvider(args.provider, account.encryptedCredential, [
+      { ...row, ...animeAddress }
+    ]);
     if (matched.credential) {
       await ctx.runMutation(internal.domains.accounts.animeAccounts.updateCredential, {
         accountId: account._id,
@@ -193,6 +195,9 @@ type LocalProgress = {
   positionSeconds?: number;
   durationSeconds?: number;
   watchedAt?: number;
+  anilistId?: string;
+  malId?: number;
+  anilistEpisodeNumber?: number;
 };
 
 const delay = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -317,11 +322,13 @@ async function syncProvider(
     let animeId: string | null;
     let media;
     try {
-      animeId = await resolveAniListIdWithRetry({
-        title: row.title,
-        season: row.seasonNumber ?? 1,
-        mediaType: contentType
-      });
+      animeId =
+        row.anilistId ??
+        (await resolveAniListIdWithRetry({
+          title: row.title,
+          season: row.seasonNumber ?? 1,
+          mediaType: contentType
+        }));
       if (!animeId) {
         skipped += 1;
         continue;
@@ -335,12 +342,14 @@ async function syncProvider(
       skipped += 1;
       continue;
     }
-    const targetId = provider === "anilist" ? String(media.id) : String(media.idMal ?? "");
+    const targetId =
+      provider === "anilist" ? String(media.id) : String(row.malId ?? media.idMal ?? "");
     if (!targetId) {
       skipped += 1;
       continue;
     }
-    const localEpisode = contentType === "movie" ? 1 : (row.episodeNumber ?? 0);
+    const localEpisode =
+      contentType === "movie" ? 1 : (row.anilistEpisodeNumber ?? row.episodeNumber ?? 0);
     if (localEpisode === 0) continue;
     const completed = movieCompleted || (media.episodes != null && localEpisode >= media.episodes);
     if (provider === "anilist") {
@@ -401,7 +410,36 @@ export const syncDataForViewer = internalQuery({
         )
         .first()
     ]);
-    return { account, row };
+    if (!row || row.seasonNumber == null) return { account, row, animeAddress: {} };
+
+    const meta = await ctx.db
+      .query("seasonPlaybackMeta")
+      .withIndex("by_content_season", (q) =>
+        q.eq("contentId", args.contentId).eq("seasonNumber", row.seasonNumber!)
+      )
+      .first();
+    const mapping =
+      row.episodeNumber == null
+        ? null
+        : await ctx.db
+            .query("seasonEpisodeMappings")
+            .withIndex("by_content_season_episode", (q) =>
+              q
+                .eq("contentId", args.contentId)
+                .eq("seasonNumber", row.seasonNumber!)
+                .eq("episodeNumber", row.episodeNumber! + (meta?.episodeOffset ?? 0))
+            )
+            .first();
+
+    return {
+      account,
+      row,
+      animeAddress: {
+        anilistId: mapping?.anilistId ?? meta?.anilistId,
+        malId: mapping?.malId ?? meta?.malId,
+        anilistEpisodeNumber: mapping?.anilistEpisodeNumber
+      }
+    };
   }
 });
 
