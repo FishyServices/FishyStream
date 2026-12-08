@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Sparkles, RefreshCw, Film, Tv, Folder, Check, SlidersHorizontal } from "lucide-react";
 import { MovieCard } from "@/ui/components/MovieCard";
@@ -41,6 +41,8 @@ export function RecommendationsSection({
   const { isSignedIn, user } = useUser();
   const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
   const [refreshSeed, setRefreshSeed] = useState(0);
+  const pendingScrollY = useRef<number | null>(null);
+  const refreshStarted = useRef(false);
   const bookmarkSummary = useBookmarkSummary();
   const { scope: folderScope, setScope: setFolderScope } = useRecommendationFolderScope(
     user?.id ?? "guest"
@@ -58,6 +60,17 @@ export function RecommendationsSection({
     refreshSeed,
     !!isSignedIn
   );
+  useLayoutEffect(() => {
+    if (pendingScrollY.current === null) return;
+    if (isLoading) {
+      refreshStarted.current = true;
+      return;
+    }
+    if (!refreshStarted.current) return;
+    window.scrollTo({ top: pendingScrollY.current, behavior: "instant" });
+    pendingScrollY.current = null;
+    refreshStarted.current = false;
+  }, [isLoading, recommendations]);
   const playHandler = onPlay ?? createPlayHandler(navigate);
 
   const filterTabs = (
@@ -142,7 +155,11 @@ export function RecommendationsSection({
     <Button
       variant="ghost"
       size="icon"
-      onClick={() => setRefreshSeed((previous) => previous + 1)}
+      onClick={() => {
+        pendingScrollY.current = window.scrollY;
+        refreshStarted.current = false;
+        setRefreshSeed((previous) => previous + 1);
+      }}
       disabled={isLoading}
       className="rounded-xl border border-border/65 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground"
       aria-label="Refresh recommendations"
