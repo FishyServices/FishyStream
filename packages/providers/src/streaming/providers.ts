@@ -144,7 +144,7 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
   defineProvider({
     key: "donghuastream",
     name: "DonghuaStream",
-    category: "primary_anime",
+    category: "other",
     idType: "tmdb",
     website: "https://donghuastream.org",
     animeOnly: true,
