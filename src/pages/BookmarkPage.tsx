@@ -700,6 +700,8 @@ export function BookmarkPage() {
   const [folderFilter, setFolderFilter] = useState(initialFilters.folder);
   const [searchQuery, setSearchQuery] = useState(initialFilters.search);
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 180);
+  const [listTypeFilter, setListTypeFilter] = useState<TypeFilter>(initialFilters.type);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilters.status);
 
   useSeoMeta({
     title: "Bookmarks",
@@ -715,7 +717,8 @@ export function BookmarkPage() {
     loadMore
   } = useBookmarkPagination(
     folderFilter === "all" ? undefined : folderFilter === "unsorted" ? null : folderFilter,
-    debouncedSearchQuery
+    debouncedSearchQuery,
+    statusFilter
   );
   const bookmarkSummary = useBookmarkSummary();
   const [bookmark, setBookmark] = useState<typeof bookmarkData>(undefined);
@@ -736,8 +739,6 @@ export function BookmarkPage() {
   const [folderMenuForContentId, setFolderMenuForContentId] = useState<ContentId | null>(null);
   const sortBy: SortOption = settings.bookmarkSort;
   const viewLayout: ViewLayout = settings.bookmarkView;
-  const [listTypeFilter, setListTypeFilter] = useState<TypeFilter>(initialFilters.type);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilters.status);
   const statusOptions = useMemo(
     () => [
       ...BOOKMARK_STATUSES,

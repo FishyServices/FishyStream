@@ -294,7 +294,7 @@ export function useBookmarkHydrated() {
   return useBookmarkApi().state.ready;
 }
 
-export function useBookmarkPagination(folder?: string | null, search = "") {
+export function useBookmarkPagination(folder?: string | null, search = "", statusFilter?: string) {
   const { isLoaded, isSignedIn, user } = useUser();
   const { state } = useBookmarkApi();
   const signedIn = isLoaded && isSignedIn && user !== null;
@@ -318,7 +318,8 @@ export function useBookmarkPagination(folder?: string | null, search = "") {
     signedIn
       ? {
           ...(folder !== undefined ? { folder } : {}),
-          ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {})
+          ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
+          ...(statusFilter && statusFilter !== "all" ? { status: statusFilter } : {})
         }
       : "skip",
     { initialNumItems: PAGE_SIZE }

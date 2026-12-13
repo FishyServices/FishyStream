@@ -279,13 +279,24 @@ export const listBookmark = viewerQuery({
   args: {
     paginationOpts: paginationOptsValidator,
     folder: v.optional(v.union(v.string(), v.null())),
-    search: v.optional(v.string())
+    search: v.optional(v.string()),
+    status: v.optional(v.string())
   },
-  handler: async (ctx, { paginationOpts, folder, search }) => {
+  handler: async (ctx, { paginationOpts, folder, search, status }) => {
     const clerkUserId = ctx.viewerId;
     const term = search?.trim();
-    if (term) {
-      const matches = await findByTitle(ctx, clerkUserId, term, folder);
+    if (term || status) {
+      const rows = await entriesForFolder(ctx, clerkUserId, folder).collect();
+      const statusRows = status
+        ? rows.filter((row) =>
+            status === "unset" ? !row.status?.value : row.status?.value === status
+          )
+        : rows;
+      const matches = term
+        ? (await hydrate(ctx, statusRows)).filter((item) =>
+            item.title.toLowerCase().includes(term.toLowerCase())
+          )
+        : await hydrate(ctx, statusRows);
       const cursor = paginationOpts.cursor === null ? 0 : Number(paginationOpts.cursor);
       const start = Number.isFinite(cursor) && cursor >= 0 ? cursor : 0;
       const end = start + paginationOpts.numItems;
