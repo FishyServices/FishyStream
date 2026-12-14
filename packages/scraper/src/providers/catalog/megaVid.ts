@@ -62,7 +62,7 @@ export async function resolveMegaVid(target: string): Promise<Stream | null> {
     const tracks = readTracks(payload.tracks, response.url || sourceUrl.href);
     const stream: Stream = {
       ...media,
-      headers: { ...media.headers, Referer: `${ORIGIN}/` },
+      headers: { ...media.headers, Origin: ORIGIN, Referer: `${ORIGIN}/` },
       ...(tracks ? { tracks } : {})
     };
     return (await isPlayableStream(stream)) ? stream : null;
