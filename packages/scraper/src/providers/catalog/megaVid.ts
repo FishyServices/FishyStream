@@ -1,6 +1,6 @@
-import { fetchProvider, isPlayableStream } from "../fetcher";
-import { isHttpUrl, resolveMedia } from "../media";
-import type { Stream } from "../../types";
+import { fetchProvider, isPlayableStream } from "../fetcher.ts";
+import { isHttpUrl, resolveMedia } from "../media.ts";
+import type { Stream } from "../../types.ts";
 
 const ORIGIN = "https://megavid.buzz";
 const TIMEOUT_MS = 10_000;

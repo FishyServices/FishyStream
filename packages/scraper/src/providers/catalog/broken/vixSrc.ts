@@ -1,6 +1,6 @@
-import { INSECURE_TLS } from "../../fetcher";
-import { isHttpUrl, resolveMedia } from "../../media";
-import type { Stream, StreamHeaders } from "../../../types";
+import { INSECURE_TLS } from "../../fetcher.ts";
+import { isHttpUrl, resolveMedia } from "../../media.ts";
+import type { Stream, StreamHeaders } from "../../../types.ts";
 
 const HOST = "vixsrc.to";
 const ORIGIN = `https://${HOST}`;

@@ -1,34 +1,34 @@
-import { isPlayableStream, resolveProvider } from "./fetcher";
+import { isPlayableStream, resolveProvider } from "./fetcher.ts";
 import {
   get111MoviesSourceOptions,
   resolve111Movies,
   resolve111MoviesSource
-} from "./catalog/111Movies";
-import { resolveMegaPlay } from "./catalog/megaPlay";
-import { resolveMegaVid } from "./catalog/megaVid";
-import { resolvePeachify } from "./catalog/broken/peachify";
-import { resolveVaplayer } from "./catalog/broken/vaplayer";
-import { resolveVideasy } from "./catalog/broken/videasy";
-import { getVidLoveSourceOptions, resolveVidLove, resolveVidLoveSource } from "./catalog/vidLove";
-import { resolveVidNest } from "./catalog/vidNest";
-import { resolveVidRock } from "./catalog/vidRock";
-import { resolveVixSrc } from "./catalog/broken/vixSrc";
-import { resolveVidZee } from "./catalog/broken/vidZee";
-import { resolveVidZen } from "./catalog/vidZen";
-import { getVidBoltSourceOptions, resolveVidBolt, resolveVidBoltSource } from "./catalog/vidBolt";
-import { getVidySourceOptions, resolveVidy, resolveVidySource } from "./catalog/vidy";
-import { resolveVidFast } from "./catalog/broken/vidFast";
-import { resolveAniEmbed } from "./catalog/aniEmbed";
-import { resolveCinezo } from "./catalog/cinezo";
-import { resolveTryEmbed } from "./catalog/broken/tryEmbed";
-import { getFilmuSourceOptions, resolveFilmu, resolveFilmuSource } from "./catalog/filmu";
-import { resolveZokoAnime } from "./catalog/zokoAnime";
+} from "./catalog/111Movies.ts";
+import { resolveMegaPlay } from "./catalog/megaPlay.ts";
+import { resolveMegaVid } from "./catalog/megaVid.ts";
+import { resolvePeachify } from "./catalog/broken/peachify.ts";
+import { resolveVaplayer } from "./catalog/broken/vaplayer.ts";
+import { resolveVideasy } from "./catalog/broken/videasy.ts";
+import { getVidLoveSourceOptions, resolveVidLove, resolveVidLoveSource } from "./catalog/vidLove.ts";
+import { resolveVidNest } from "./catalog/vidNest.ts";
+import { resolveVidRock } from "./catalog/vidRock.ts";
+import { resolveVixSrc } from "./catalog/broken/vixSrc.ts";
+import { resolveVidZee } from "./catalog/broken/vidZee.ts";
+import { resolveVidZen } from "./catalog/vidZen.ts";
+import { getVidBoltSourceOptions, resolveVidBolt, resolveVidBoltSource } from "./catalog/vidBolt.ts";
+import { getVidySourceOptions, resolveVidy, resolveVidySource } from "./catalog/vidy.ts";
+import { resolveVidFast } from "./catalog/broken/vidFast.ts";
+import { resolveAniEmbed } from "./catalog/aniEmbed.ts";
+import { resolveCinezo } from "./catalog/cinezo.ts";
+import { resolveTryEmbed } from "./catalog/broken/tryEmbed.ts";
+import { getFilmuSourceOptions, resolveFilmu, resolveFilmuSource } from "./catalog/filmu.ts";
+import { resolveZokoAnime } from "./catalog/zokoAnime.ts";
 import {
   getDonghuaStreamSourceOptions,
   resolveDonghuaStream,
   resolveDonghuaStreamSource
-} from "./catalog/donghuaStream";
-import type { Stream, StreamSourceOption } from "../types";
+} from "./catalog/donghuaStream.ts";
+import type { Stream, StreamSourceOption } from "../types.ts";
 
 export type Provider = {
   id: string;

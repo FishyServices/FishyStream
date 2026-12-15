@@ -1,11 +1,11 @@
-import { resolveProvider } from "../fetcher";
-import type { Stream } from "../../types";
+import { resolveProvider } from "../fetcher.ts";
+import type { Stream } from "../../types.ts";
 import {
   fetchPlayerPage,
   mediaCandidates,
   unpackPackedPlayer,
   validatePlayerMedia
-} from "./shared";
+} from "./shared.ts";
 
 export async function resolvePackedPlayer(url: string, referer: string): Promise<Stream | null> {
   const page = await fetchPlayerPage(url, referer);

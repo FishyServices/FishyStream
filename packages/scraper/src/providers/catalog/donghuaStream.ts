@@ -1,7 +1,7 @@
-import { INSECURE_TLS } from "../fetcher";
-import { originHeaders } from "../media";
-import { resolvePlayer } from "../players";
-import type { Stream, StreamSourceOption } from "../../types";
+import { INSECURE_TLS } from "../fetcher.ts";
+import { originHeaders } from "../media.ts";
+import { resolvePlayer } from "../players/index.ts";
+import type { Stream, StreamSourceOption } from "../../types.ts";
 
 const ORIGIN = "https://donghuastream.org";
 const TIMEOUT_MS = 10_000;

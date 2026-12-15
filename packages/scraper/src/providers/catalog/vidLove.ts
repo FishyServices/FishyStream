@@ -1,6 +1,6 @@
-import { INSECURE_TLS, isPlayableStream } from "../fetcher";
-import { findMedia, findMediaInText, isHttpUrl, resolveMedia } from "../media";
-import type { Stream, StreamHeaders, StreamSourceOption } from "../../types";
+import { INSECURE_TLS, isPlayableStream } from "../fetcher.ts";
+import { findMedia, findMediaInText, isHttpUrl, resolveMedia } from "../media.ts";
+import type { Stream, StreamHeaders, StreamSourceOption } from "../../types.ts";
 
 const PLAYER_ORIGIN = "https://player.vidlove.cc";
 const API_ORIGIN = "https://api.vidlove.cc";

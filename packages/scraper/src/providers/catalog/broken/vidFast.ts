@@ -1,5 +1,5 @@
-import { INSECURE_TLS } from "../../fetcher";
-import type { Stream } from "../../../types";
+import { INSECURE_TLS } from "../../fetcher.ts";
+import type { Stream } from "../../../types.ts";
 
 const VAPLAYER_API = "https://streamdata.vaplayer.ru/api.php";
 const TMDB_API = "https://api.themoviedb.org/3";

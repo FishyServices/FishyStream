@@ -1,9 +1,9 @@
-import { fetchPlayerPage } from "./shared";
-import { resolveApiSources } from "./apiSources";
+import { fetchPlayerPage } from "./shared.ts";
+import { resolveApiSources } from "./apiSources.ts";
 
 export async function resolveUltraHdPlayer(
   url: string
-): Promise<import("../../types").Stream | null> {
+): Promise<import("../../types.ts").Stream | null> {
   const referer = `${new URL(url).origin}/`;
   const page = await fetchPlayerPage(url, referer);
   if (!page) return null;

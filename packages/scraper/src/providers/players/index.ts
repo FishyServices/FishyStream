@@ -1,12 +1,12 @@
-import type { Stream } from "../../types";
-import { resolveBunnyCdn } from "./bunnyCdn";
-import { resolveDailymotion } from "./dailymotion";
-import { resolveDirectFile } from "./directFile";
-import { resolveOkRu } from "./okru";
-import { resolvePackedPlayer } from "./packed";
-import { resolvePlayStreamPlayPlayer } from "./playStreamPlay";
-import { resolveRumble } from "./rumble";
-import { resolveUltraHdPlayer } from "./ultrahd";
+import type { Stream } from "../../types.ts";
+import { resolveBunnyCdn } from "./bunnyCdn.ts";
+import { resolveDailymotion } from "./dailymotion.ts";
+import { resolveDirectFile } from "./directFile.ts";
+import { resolveOkRu } from "./okru.ts";
+import { resolvePackedPlayer } from "./packed.ts";
+import { resolvePlayStreamPlayPlayer } from "./playStreamPlay.ts";
+import { resolveRumble } from "./rumble.ts";
+import { resolveUltraHdPlayer } from "./ultrahd.ts";
 
 const STREAMWISH_HOSTS = [
   "embedwish.com",

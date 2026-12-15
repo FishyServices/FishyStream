@@ -1,6 +1,6 @@
-import { isHttpUrl, resolveMedia } from "../media";
-import type { Stream } from "../../types";
-import { fetchPlayerPage, isRecord, validatePlayerMedia } from "./shared";
+import { isHttpUrl, resolveMedia } from "../media.ts";
+import type { Stream } from "../../types.ts";
+import { fetchPlayerPage, isRecord, validatePlayerMedia } from "./shared.ts";
 
 export async function resolveApiSources(
   pageUrl: string,

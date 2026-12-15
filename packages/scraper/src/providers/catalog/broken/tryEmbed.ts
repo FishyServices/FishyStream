@@ -1,6 +1,6 @@
-import { INSECURE_TLS } from "../../fetcher";
-import { resolveMedia } from "../../media";
-import type { Stream } from "../../../types";
+import { INSECURE_TLS } from "../../fetcher.ts";
+import { resolveMedia } from "../../media.ts";
+import type { Stream } from "../../../types.ts";
 
 const ORIGIN = "https://tryembed.us.cc";
 const USER_AGENT =

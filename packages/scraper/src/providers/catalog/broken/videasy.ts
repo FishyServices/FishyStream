@@ -1,6 +1,6 @@
-import { INSECURE_TLS } from "../../fetcher";
-import { isHttpUrl, originHeaders, resolveMedia } from "../../media";
-import type { Stream, StreamHeaders } from "../../../types";
+import { INSECURE_TLS } from "../../fetcher.ts";
+import { isHttpUrl, originHeaders, resolveMedia } from "../../media.ts";
+import type { Stream, StreamHeaders } from "../../../types.ts";
 
 const HOST = "player.videasy.net";
 const TMDB_API = "https://api.themoviedb.org/3";

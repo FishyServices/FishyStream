@@ -1,6 +1,6 @@
-import { INSECURE_TLS } from "../../fetcher";
-import { findMedia, isHttpUrl, originHeaders } from "../../media";
-import type { MediaType, Stream, StreamHeaders } from "../../../types";
+import { INSECURE_TLS } from "../../fetcher.ts";
+import { findMedia, isHttpUrl, originHeaders } from "../../media.ts";
+import type { MediaType, Stream, StreamHeaders } from "../../../types.ts";
 
 const ORIGIN = "https://peachify.top";
 const SERVER_API = "https://x.eat-peach.sbs";

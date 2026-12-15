@@ -1,5 +1,5 @@
-import type { Stream } from "../../types";
-import { fetchPlayerPage, mediaCandidates, validatePlayerMedia } from "./shared";
+import type { Stream } from "../../types.ts";
+import { fetchPlayerPage, mediaCandidates, validatePlayerMedia } from "./shared.ts";
 
 export async function resolveRumble(url: string, referer: string): Promise<Stream | null> {
   const page = await fetchPlayerPage(url, referer);

@@ -1,6 +1,6 @@
-import { fetchProvider, INSECURE_TLS, isPlayableStream } from "../fetcher";
-import { resolveMedia } from "../media";
-import type { Stream, StreamHeaders } from "../../types";
+import { fetchProvider, INSECURE_TLS, isPlayableStream } from "../fetcher.ts";
+import { resolveMedia } from "../media.ts";
+import type { Stream, StreamHeaders } from "../../types.ts";
 
 const HOSTS = new Set(["vidrock.ru", "vidrock.to", "vidrock.net"]);
 const TMDB_API = "https://api.themoviedb.org/3";

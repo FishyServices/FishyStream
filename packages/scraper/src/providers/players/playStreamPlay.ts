@@ -1,9 +1,9 @@
-import { resolveApiSources } from "./apiSources";
-import { fetchPlayerPage, unpackPackedPlayer } from "./shared";
+import { resolveApiSources } from "./apiSources.ts";
+import { fetchPlayerPage, unpackPackedPlayer } from "./shared.ts";
 
 export async function resolvePlayStreamPlayPlayer(
   url: string
-): Promise<import("../../types").Stream | null> {
+): Promise<import("../../types.ts").Stream | null> {
   const referer = `${new URL(url).origin}/`;
   const page = await fetchPlayerPage(url, referer);
   if (!page) return null;

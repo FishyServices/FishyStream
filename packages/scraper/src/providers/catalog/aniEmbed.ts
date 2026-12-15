@@ -1,6 +1,6 @@
-import { INSECURE_TLS } from "../fetcher";
-import { isHttpUrl, originHeaders, resolveMedia } from "../media";
-import type { Stream, StreamHeaders } from "../../types";
+import { INSECURE_TLS } from "../fetcher.ts";
+import { isHttpUrl, originHeaders, resolveMedia } from "../media.ts";
+import type { Stream, StreamHeaders } from "../../types.ts";
 
 const ANIEMBED_ORIGIN = "https://aniembed.se";
 const SOURCE_API = "https://pp.animex.one/rest/api/sources";

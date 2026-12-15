@@ -1,6 +1,6 @@
-import { fetchProvider, isPlayableStream } from "../fetcher";
-import { isHttpUrl, originHeaders, resolveMedia } from "../media";
-import type { MediaType, Stream } from "../../types";
+import { fetchProvider, isPlayableStream } from "../fetcher.ts";
+import { isHttpUrl, originHeaders, resolveMedia } from "../media.ts";
+import type { MediaType, Stream } from "../../types.ts";
 
 const REQUEST_TIMEOUT_MS = 12_000;
 

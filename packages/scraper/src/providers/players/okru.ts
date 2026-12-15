@@ -1,6 +1,6 @@
-import { isHttpUrl, resolveMedia } from "../media";
-import type { Stream } from "../../types";
-import { cleanPlayerText, fetchPlayerPage, isRecord, validatePlayerMedia } from "./shared";
+import { isHttpUrl, resolveMedia } from "../media.ts";
+import type { Stream } from "../../types.ts";
+import { cleanPlayerText, fetchPlayerPage, isRecord, validatePlayerMedia } from "./shared.ts";
 
 const QUALITY_ORDER = ["ultra", "quad", "full", "hd", "sd", "low", "lowest", "mobile"];
 

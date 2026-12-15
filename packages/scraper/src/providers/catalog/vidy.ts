@@ -1,5 +1,5 @@
-import { resolveMedia } from "../media";
-import type { Stream, StreamHeaders, StreamSourceOption } from "../../types";
+import { resolveMedia } from "../media.ts";
+import type { Stream, StreamHeaders, StreamSourceOption } from "../../types.ts";
 
 const PLAYER_ORIGIN = "https://www.vidy.st";
 const API_ORIGIN = "https://api.wecollege.net";

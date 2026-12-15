@@ -1,6 +1,6 @@
-import { fetchWithRetry, INSECURE_TLS } from "../fetcher";
-import { isHttpUrl, originHeaders, resolveMedia } from "../media";
-import type { Stream, StreamHeaders } from "../../types";
+import { fetchWithRetry, INSECURE_TLS } from "../fetcher.ts";
+import { isHttpUrl, originHeaders, resolveMedia } from "../media.ts";
+import type { Stream, StreamHeaders } from "../../types.ts";
 
 const API_ORIGIN = "https://new.vidnest.fun";
 const STANDARD_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";

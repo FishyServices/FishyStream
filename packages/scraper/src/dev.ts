@@ -1,4 +1,4 @@
-import app from "./index";
+import app from "./index.ts";
 
 const server = Bun.serve({
   port: 4000,

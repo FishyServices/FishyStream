@@ -1,6 +1,6 @@
-import { resolveMedia } from "../media";
-import type { Stream } from "../../types";
-import { cleanPlayerText, fetchPlayerPage, isRecord, validatePlayerMedia } from "./shared";
+import { resolveMedia } from "../media.ts";
+import type { Stream } from "../../types.ts";
+import { cleanPlayerText, fetchPlayerPage, isRecord, validatePlayerMedia } from "./shared.ts";
 
 export async function resolveDailymotion(url: string, referer: string): Promise<Stream | null> {
   const videoId =

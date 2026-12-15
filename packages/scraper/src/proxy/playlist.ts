@@ -1,4 +1,4 @@
-import type { StreamHeaders } from "../types";
+import type { StreamHeaders } from "../types.ts";
 
 function resolve(value: string, base: string): string {
   return new URL(value, base).href;

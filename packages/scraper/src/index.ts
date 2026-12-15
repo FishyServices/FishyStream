@@ -5,9 +5,9 @@ import {
   resolveFirstWorkingWithProviders,
   resolveSourceWithProviders,
   resolveWithProviders
-} from "./providers/catalog";
-import { registerProxyRoutes } from "./proxy/routes";
-import type { ScrapeBindings } from "./types";
+} from "./providers/catalog.ts";
+import { registerProxyRoutes } from "./proxy/routes.ts";
+import type { ScrapeBindings } from "./types.ts";
 
 const app = new Hono<{ Bindings: ScrapeBindings }>();
 

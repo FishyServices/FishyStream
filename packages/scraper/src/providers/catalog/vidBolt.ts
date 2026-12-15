@@ -1,5 +1,5 @@
-import { isHttpUrl, resolveMedia } from "../media";
-import type { Stream, StreamHeaders, StreamSourceOption } from "../../types";
+import { isHttpUrl, resolveMedia } from "../media.ts";
+import type { Stream, StreamHeaders, StreamSourceOption } from "../../types.ts";
 
 const PROVIDER_ORIGIN = "https://vidbolt.xyz";
 const SCRAPER_ORIGIN = "https://scraper.vidbolt.xyz";

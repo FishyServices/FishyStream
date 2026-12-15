@@ -1,6 +1,6 @@
-import { fetchProvider, isPlayableStream } from "../fetcher";
-import { findMedia, findMediaInText, resolveMedia } from "../media";
-import type { Stream, StreamSourceOption } from "../../types";
+import { fetchProvider, isPlayableStream } from "../fetcher.ts";
+import { findMedia, findMediaInText, resolveMedia } from "../media.ts";
+import type { Stream, StreamSourceOption } from "../../types.ts";
 
 type FilmUServer = { id: string; label: string };
 type FilmUContext = { params: URLSearchParams; origin: string; referer: string };

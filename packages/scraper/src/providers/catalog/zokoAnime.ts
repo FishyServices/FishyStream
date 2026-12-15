@@ -1,6 +1,6 @@
-import { fetchProvider, isPlayableStream } from "../fetcher";
-import { isHttpUrl, originHeaders, resolveMedia } from "../media";
-import type { Stream } from "../../types";
+import { fetchProvider, isPlayableStream } from "../fetcher.ts";
+import { isHttpUrl, originHeaders, resolveMedia } from "../media.ts";
+import type { Stream } from "../../types.ts";
 
 const ORIGIN = "https://zokoanime.video";
 const OBFUSCATION_KEY = "otaku-embed-v1";

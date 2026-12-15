@@ -1,6 +1,6 @@
-import { resolveMedia } from "../media";
-import { INSECURE_TLS } from "../fetcher";
-import type { Stream } from "../../types";
+import { resolveMedia } from "../media.ts";
+import { INSECURE_TLS } from "../fetcher.ts";
+import type { Stream } from "../../types.ts";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";

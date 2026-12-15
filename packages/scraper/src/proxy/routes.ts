@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { fetchWithRetry } from "../providers/fetcher";
-import { isHttpUrl } from "../providers/media";
-import { rewritePlaylist } from "./playlist";
-import type { ScrapeBindings, StreamHeaders } from "../types";
+import { fetchWithRetry } from "../providers/fetcher.ts";
+import { isHttpUrl } from "../providers/media.ts";
+import { rewritePlaylist } from "./playlist.ts";
+import type { ScrapeBindings, StreamHeaders } from "../types.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

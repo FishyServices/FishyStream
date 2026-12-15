@@ -1,6 +1,6 @@
-import { resolveMedia } from "../media";
-import { isPlayableStream } from "../fetcher";
-import type { Stream, StreamHeaders } from "../../types";
+import { resolveMedia } from "../media.ts";
+import { isPlayableStream } from "../fetcher.ts";
+import type { Stream, StreamHeaders } from "../../types.ts";
 
 const PLAYER_ORIGIN = "https://player.cinezo.live";
 const API_TIMEOUT_MS = 25_000;

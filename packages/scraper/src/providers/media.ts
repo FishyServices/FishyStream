@@ -1,4 +1,4 @@
-import type { MediaType, Stream, StreamHeaders } from "../types";
+import type { MediaType, Stream, StreamHeaders } from "../types.ts";
 
 export function isHttpUrl(value: string): boolean {
   try {
