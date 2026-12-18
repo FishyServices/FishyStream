@@ -357,26 +357,32 @@ async function syncProvider(
     if (localEpisode === 0) continue;
     const completed = movieCompleted || (media.episodes != null && localEpisode >= media.episodes);
     if (provider === "anilist") {
+      type AniListEntry = {
+        status?: string;
+        score?: number;
+        repeat?: number;
+        priority?: number;
+        private?: boolean;
+        notes?: string;
+        hiddenFromStatusLists?: boolean;
+        customLists?: Array<{ name: string; enabled: boolean }>;
+        advancedScores?: Record<string, number>;
+        startedAt?: { year?: number; month?: number; day?: number };
+        completedAt?: { year?: number; month?: number; day?: number };
+      };
+      let existing: AniListEntry | null = null;
       try {
-        const { MediaList: existing } = await aniListGraphql<{
-          MediaList?: {
-            status?: string;
-            score?: number;
-            repeat?: number;
-            priority?: number;
-            private?: boolean;
-            notes?: string;
-            hiddenFromStatusLists?: boolean;
-            customLists?: Array<{ name: string; enabled: boolean }>;
-            advancedScores?: Record<string, number>;
-            startedAt?: { year?: number; month?: number; day?: number };
-            completedAt?: { year?: number; month?: number; day?: number };
-          } | null;
-        }>(
+        const result = await aniListGraphql<{ MediaList?: AniListEntry | null }>(
           aniListToken,
           "query ($mediaId: Int!, $userId: Int!) { MediaList(mediaId: $mediaId, userId: $userId) { status score repeat priority private notes hiddenFromStatusLists customLists(asArray: true) advancedScores startedAt { year month day } completedAt { year month day } } }",
           { mediaId: media.id, userId: Number(anilistUserId) }
         );
+        existing = result.MediaList ?? null;
+      } catch (error) {
+        console.warn("[AniList progress sync] Could not read existing list entry", error);
+      }
+
+      try {
         await aniListGraphql(
           aniListToken,
           "mutation ($mediaId: Int!, $progress: Int!, $status: MediaListStatus, $score: Float, $repeat: Int, $priority: Int, $private: Boolean, $notes: String, $hiddenFromStatusLists: Boolean, $customLists: [String!], $advancedScores: [Float!], $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) { SaveMediaListEntry(mediaId: $mediaId, progress: $progress, status: $status, score: $score, repeat: $repeat, priority: $priority, private: $private, notes: $notes, hiddenFromStatusLists: $hiddenFromStatusLists, customLists: $customLists, advancedScores: $advancedScores, startedAt: $startedAt, completedAt: $completedAt) { id } }",
