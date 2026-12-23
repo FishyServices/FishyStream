@@ -5,7 +5,7 @@ import type { AnimeCatalogItem, AnimeCatalogResult } from "../anilist/catalog.js
 import { createKitsuClient, createKitsuRequest } from "./client.js";
 
 const POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500";
-const MATCH_CONCURRENCY = 4;
+const MATCH_CONCURRENCY = 12;
 const KITSU_SOURCE_PAGE_SIZE = 20;
 const CATALOG_PAGE_SIZE = 40;
 
@@ -29,35 +29,23 @@ function mediaTypeOf(subtype: string | null): MediaType {
 }
 
 async function findTmdbMatch(
-  titles: string[],
+  title: string,
   type: MediaType,
   year: number,
   includeAdult: boolean,
   apiKey: string,
   fetcher?: Fetcher
 ) {
-  const normalizedTitles = new Set(titles.map(normalizeTitle).filter(Boolean));
-  for (const title of titles) {
-    for (const includeYear of year ? [true, false] : [false]) {
-      const response = await searchTmdbTitle(
-        type,
-        title,
-        includeYear ? year : 0,
-        includeAdult,
-        apiKey,
-        fetcher
-      ).catch(() => null);
-      const match =
-        response?.results?.find((result) => {
-          if (!result.id) return false;
-          return [result.title, result.original_title, result.name, result.original_name]
-            .filter((value): value is string => typeof value === "string")
-            .some((value) => normalizedTitles.has(normalizeTitle(value)));
-        }) ?? response?.results?.find((result) => typeof result.id === "number");
-      if (match) return match;
-    }
-  }
-  return undefined;
+  const response = await searchTmdbTitle(type, title, year, includeAdult, apiKey, fetcher).catch(
+    () => null
+  );
+  const normalizedTitle = normalizeTitle(title);
+  return response?.results?.find((result) => {
+    if (!result.id) return false;
+    return [result.title, result.original_title, result.name, result.original_name]
+      .filter((value): value is string => typeof value === "string")
+      .some((value) => normalizeTitle(value) === normalizedTitle);
+  });
 }
 
 function normalizeTitle(value: string): string {
@@ -110,17 +98,16 @@ export async function fetchKitsuAnimeCatalog(
       ...(await Promise.all(
         batch.map(async (anime): Promise<AnimeCatalogItem | null> => {
           const attributes = anime.attributes;
-          const titles = [
+          const title = [
             attributes.titles.en,
             attributes.titles.en_us,
             attributes.canonicalTitle,
             ...Object.values(attributes.titles)
-          ].filter((value): value is string => typeof value === "string" && value.length > 0);
-          const title = titles[0];
+          ].find((value): value is string => typeof value === "string" && value.length > 0);
           if (!title) return null;
           const type = mediaTypeOf(attributes.subtype);
           const year = attributes.seasonYear ?? (Number(attributes.startDate?.slice(0, 4)) || 0);
-          const match = await findTmdbMatch(titles, type, year, filters.adult, tmdbApiKey, fetcher);
+          const match = await findTmdbMatch(title, type, year, filters.adult, tmdbApiKey, fetcher);
           if (!match?.id) return null;
           const posterUrl =
             attributes.posterImage?.large ||

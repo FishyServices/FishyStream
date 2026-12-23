@@ -237,7 +237,11 @@ function pickBest(
 }
 
 function matchesMediaType(media: AniListMedia, mediaType: "movie" | "tv"): boolean {
-  return mediaType === "movie" ? media.format === "MOVIE" : SERIES_FORMATS.has(media.format ?? "");
+  if (mediaType === "movie") return media.format === "MOVIE";
+  return (
+    SERIES_FORMATS.has(media.format ?? "") ||
+    (media.format === "MOVIE" && (media.episodes ?? 0) > 1)
+  );
 }
 
 async function loadAniListId(query: AniListSeasonQuery): Promise<string | null> {
