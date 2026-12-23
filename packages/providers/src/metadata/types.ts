@@ -122,6 +122,7 @@ export interface SeasonEpisode {
 }
 
 export interface SeasonDetail {
+  name?: string;
   overview?: string;
   airDate?: string;
   episodes: SeasonEpisode[];

@@ -5,6 +5,7 @@ import { internal } from "../../_generated/api";
 import { buildAniListEpisodeMappings } from "@fishy/providers/anime/episodes";
 import {
   getAniListMediaById,
+  hasStrongTitleMatch,
   resolveAniListId as resolveSeasonAniListId
 } from "@fishy/providers/anime/anilist";
 import { createTMDBClient } from "@fishy/providers/metadata/tmdb";
@@ -123,14 +124,19 @@ export const syncAnimeSeasonPlaybackMeta = action({
       const storedSeason = compactAnimeSeasonIds(storedAnimeIds).find(
         (item) => item.number === payload.seasonNumber
       );
-      anilistId = storedSeason?.anilistId ?? (await resolveSeasonAniListId({
+      anilistId = storedSeason?.anilistId ?? null;
+      if (anilistId && !/^season\s+\d+$/i.test(payload.name.trim())) {
+        const storedMedia = await getAniListMediaById(anilistId);
+        if (!storedMedia || !hasStrongTitleMatch(storedMedia, payload.name, 1)) anilistId = null;
+      }
+      anilistId ??= await resolveSeasonAniListId({
         title: args.title,
         mediaType: "tv",
         season: payload.seasonNumber,
         seasonTitle: payload.name,
         year: payload.year,
         episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
-      }));
+      });
       malId = storedSeason?.malId;
       console.info("[Anime season sync] AniList season match", {
         title: args.title,

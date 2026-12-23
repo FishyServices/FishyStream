@@ -348,6 +348,7 @@ export function createTMDBClient(request: TMDBRequest = createTMDBRequest()): TM
     );
     if (!season) return null;
     return {
+      name: season.name,
       overview: season.overview,
       airDate: season.air_date,
       episodes: (season.episodes ?? []).map((episode) => ({
@@ -373,7 +374,7 @@ export function createTMDBClient(request: TMDBRequest = createTMDBRequest()): TM
     const episodeOffset = seasonNumber === 0 ? 0 : tmdbEpisodeOffset;
     return {
       seasonNumber,
-      name: `Season ${seasonNumber}`,
+      name: season.name?.trim() || `Season ${seasonNumber}`,
       overview: season.overview,
       airDate: season.airDate,
       episodeCount: season.episodes.length,

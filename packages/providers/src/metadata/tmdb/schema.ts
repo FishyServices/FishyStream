@@ -78,6 +78,7 @@ export interface TMDBVideosResponse {
 }
 
 export interface TMDBSeasonResponse {
+  name?: string;
   overview?: string;
   air_date?: string;
   episodes?: Array<{

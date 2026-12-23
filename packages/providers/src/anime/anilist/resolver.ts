@@ -247,13 +247,23 @@ function matchesMediaType(media: AniListMedia, mediaType: "movie" | "tv"): boole
 async function loadAniListId(query: AniListSeasonQuery): Promise<string | null> {
   const { title, season, seasonTitle, year, episodes } = query;
   if (!title) return null;
+  const seasonMatchTitle =
+    season > 0 && seasonTitle?.trim() && !/^season\s+\d+$/i.test(seasonTitle.trim())
+      ? seasonTitle.trim()
+      : title;
   const matchTitle =
     query.mediaType === "movie" ? title.replace(/\s*[-–—:]\s*part\s+\d+\s*$/i, "").trim() : title;
-  const scoring = { title: matchTitle, mediaType: query.mediaType, season, year, episodes };
+  const scoring = {
+    title: query.mediaType === "movie" ? matchTitle : seasonMatchTitle,
+    mediaType: query.mediaType,
+    season,
+    year,
+    episodes
+  };
 
   let best: Scored | undefined;
   const relationRoots: AniListMedia[] = [];
-  const candidates = buildSearchCandidates(matchTitle, season, seasonTitle);
+  const candidates = buildSearchCandidates(seasonMatchTitle, season, seasonTitle);
   const candidateResults = await searchMediaBatch(candidates);
   for (const [index, candidate] of candidates.entries()) {
     const results = candidateResults[index] ?? [];
@@ -289,7 +299,7 @@ async function loadAniListId(query: AniListSeasonQuery): Promise<string | null> 
     if (season === 0) continue;
     if (
       best &&
-      (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, matchTitle, season))
+      (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, scoring.title, season))
     ) {
       return String(best.media.id);
     }
@@ -302,7 +312,7 @@ async function loadAniListId(query: AniListSeasonQuery): Promise<string | null> 
     if (
       season > 0 &&
       best &&
-      (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, matchTitle, season))
+      (best.score >= MATCH_THRESHOLD || hasStrongTitleMatch(best.media, scoring.title, season))
     ) {
       return String(best.media.id);
     }
