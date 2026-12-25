@@ -63,7 +63,7 @@ interface VideoPlayerProps {
 }
 
 const NEXT_EPISODE_CLICK_COOLDOWN_MS = 5000;
-const ANIME_SEASON_PLAYBACK_CACHE_VERSION = 11;
+const ANIME_SEASON_PLAYBACK_CACHE_VERSION = 12;
 
 function clamp(v: number) {
   return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
@@ -346,8 +346,7 @@ export function VideoPlayer({ content, initialSeason, initialEpisode }: VideoPla
       contentId: content._id,
       tmdbId: content.tmdbId,
       title: content.title,
-      seasonNumber: tvTarget.season,
-      episodeNumber: tvTarget.episode
+      seasonNumber: tvTarget.season
     })
       .then((result) => {
         if (result && "status" in result && result.status === "anilist-unavailable") {

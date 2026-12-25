@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "../../_generated/server";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
-const CURRENT_ANIME_MAPPING_VERSION = 11;
+const CURRENT_ANIME_MAPPING_VERSION = 12;
 
 const mappingValidator = v.object({
   episodeNumber: v.number(),
@@ -453,45 +453,6 @@ export const getSeasonPlaybackMeta = query({
       anilistEpisodeMappingCount: meta.anilistEpisodeMappingCount,
       anilistEpisodeMappings: mapping
         ? [toPlaybackMapping(mapping, episodeNumber ?? mapping.episodeNumber)]
-        : undefined
-    };
-  }
-});
-
-export const getSeasonPlaybackMetaInternal = internalQuery({
-  args: {
-    contentId: v.string(),
-    seasonNumber: v.number(),
-    episodeNumber: v.optional(v.number())
-  },
-  handler: async (ctx, { contentId, seasonNumber, episodeNumber }) => {
-    const meta = await ctx.db
-      .query("seasonPlaybackMeta")
-      .withIndex("by_content_season", (q) =>
-        q.eq("contentId", contentId).eq("seasonNumber", seasonNumber)
-      )
-      .first();
-    if (!meta) return null;
-    if (meta.mappingVersion !== CURRENT_ANIME_MAPPING_VERSION) return null;
-
-    const episodeMapping = await findEpisodeMapping(
-      ctx,
-      contentId,
-      seasonNumber,
-      episodeNumber == null ? undefined : episodeNumber + (meta.episodeOffset ?? 0)
-    );
-    if (episodeNumber != null && !episodeMapping) return null;
-
-    return {
-      seasonNumber,
-      name: meta.name,
-      airDate: meta.airDate,
-      episodeCount: meta.episodeCount,
-      anilistId: episodeMapping?.anilistId ?? meta.anilistId,
-      malId: episodeMapping?.malId ?? meta.malId,
-      anilistEpisodeMappingCount: meta.anilistEpisodeMappingCount,
-      anilistEpisodeMappings: episodeMapping
-        ? [toPlaybackMapping(episodeMapping, episodeNumber ?? episodeMapping.episodeNumber)]
         : undefined
     };
   }

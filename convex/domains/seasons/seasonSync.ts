@@ -66,29 +66,9 @@ export const syncAnimeSeasonPlaybackMeta = action({
     contentId: v.string(),
     tmdbId: v.string(),
     title: v.string(),
-    seasonNumber: v.number(),
-    episodeNumber: v.optional(v.number())
+    seasonNumber: v.number()
   },
   handler: async (ctx, args): Promise<SeasonPlaybackMetaSyncResult> => {
-    const cached: SeasonPlaybackMetaResult | null = await ctx.runQuery(
-      internal.domains.seasons.seasons.getSeasonPlaybackMetaInternal,
-      {
-        contentId: args.contentId,
-        seasonNumber: args.seasonNumber,
-        episodeNumber: args.episodeNumber
-      }
-    );
-    if (cached) {
-      console.info("[Anime season sync] Cache hit", {
-        contentId: args.contentId,
-        seasonNumber: args.seasonNumber,
-        episodeNumber: args.episodeNumber,
-        anilistId: cached.anilistId,
-        mappings: cached.anilistEpisodeMappings
-      });
-      return cached;
-    }
-
     await ctx.runMutation(internal.domains.seasons.seasons.deleteAnimeSeasonMeta, {
       contentId: args.contentId,
       seasonNumber: args.seasonNumber
@@ -125,9 +105,13 @@ export const syncAnimeSeasonPlaybackMeta = action({
         (item) => item.number === payload.seasonNumber
       );
       anilistId = storedSeason?.anilistId ?? null;
-      if (anilistId && !/^season\s+\d+$/i.test(payload.name.trim())) {
+      if (
+        anilistId &&
+        (payload.seasonNumber === 1 || !/^season\s+\d+$/i.test(payload.name.trim()))
+      ) {
         const storedMedia = await getAniListMediaById(anilistId);
-        if (!storedMedia || !hasStrongTitleMatch(storedMedia, payload.name, 1)) anilistId = null;
+        const matchTitle = payload.seasonNumber === 1 ? args.title : payload.name;
+        if (!storedMedia || !hasStrongTitleMatch(storedMedia, matchTitle, 1)) anilistId = null;
       }
       anilistId ??= await resolveSeasonAniListId({
         title: args.title,
@@ -137,7 +121,7 @@ export const syncAnimeSeasonPlaybackMeta = action({
         year: payload.year,
         episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
       });
-      malId = storedSeason?.malId;
+      malId = anilistId ? storedSeason?.malId : undefined;
       console.info("[Anime season sync] AniList season match", {
         title: args.title,
         season: payload.seasonNumber,

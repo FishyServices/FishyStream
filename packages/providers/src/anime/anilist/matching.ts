@@ -1,309 +1,226 @@
-import type { AniListMedia } from "./types.js";
+import type { AniListMedia, AniListSeasonQuery } from "./types.js";
 
-export const MATCH_THRESHOLD = 30;
+export const MATCH_THRESHOLD = 45;
 
-const SEASON_WORDS = ["first", "second", "third", "fourth", "fifth", "sixth"] as const;
-const ROMAN_SEASONS: Readonly<Record<string, number>> = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6 };
-const ORDINAL_SUFFIXES: Readonly<Record<number, string>> = { 1: "st", 2: "nd", 3: "rd" };
-const GENERIC_SEASON_TITLES = [
-  /^season \d+$/,
-  /^\d+(?:st|nd|rd|th) season$/,
-  /^part \d+$/,
-  /^cour \d+$/
-] as const;
-const SEASON_NUMBER_PATTERNS = [/\bseason\s+(\d+)\b/g, /\b(\d+)(?:st|nd|rd|th)\s+season\b/g];
-const PART_PATTERNS = [/\bpart\s+(\d+)\b/g];
-const COUR_PATTERNS = [/\bcour\s+(\d+)\b/g];
-const NON_SPECIAL_NON_SERIES_PATTERN = /\b(?:ova|oad|movie)\b/;
-const SPECIALS_PATTERN = /\bspecials?\b/;
-const MIN_TOKEN_LENGTH = 3;
-const MIN_TOKEN_OVERLAP = 0.5;
+const TITLE_FIELDS = ["english", "romaji", "native"] as const;
+const SEASON_NUMBER = /\b(?:season\s*(\d+)|(\d+)(?:st|nd|rd|th)\s+season)\b/gi;
+const PART_NUMBER = /\bpart\s*(\d+)\b/gi;
+const COUR_NUMBER = /\bcour\s*(\d+)\b/gi;
+const ROMAN_NUMBER: Readonly<Record<string, number>> = {
+  ii: 2,
+  iii: 3,
+  iv: 4,
+  v: 5,
+  vi: 6
+};
 
-interface SeasonSignals {
-  explicit: Set<number>;
-  parts: Set<number>;
-  cours: Set<number>;
+export interface TitleMatch {
+  exact: boolean;
+  related: boolean;
+  score: number;
 }
 
-interface VariantScore {
-  score: number;
-  matchedBase: boolean;
-  overlap: number;
+interface Installment {
+  season?: number;
+  part?: number;
+  cour?: number;
 }
 
 export function normalizeTitle(value?: string | null): string {
-  const title = value ?? "";
-
-  const withoutAccents = title.normalize("NFKD").replace(/\p{Diacritic}/gu, "");
-
-  const wordsOnly = withoutAccents
-    .toLowerCase()
+  return (value ?? "")
+    .normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase()
     .replace(/([\p{L}])([\p{N}])/gu, "$1 $2")
     .replace(/([\p{N}])([\p{L}])/gu, "$1 $2")
-    .replace(/[^\p{L}\p{N}]+/gu, " ");
-
-  return wordsOnly.trim();
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 
-function tokenize(text: string): Set<string> {
-  return new Set(text.split(" ").filter((token) => token.length >= MIN_TOKEN_LENGTH));
+export function mediaTitleAliases(media: AniListMedia): string[] {
+  return [...TITLE_FIELDS.map((field) => media.title?.[field]), ...(media.synonyms ?? [])]
+    .map(normalizeTitle)
+    .filter((title, index, titles) => Boolean(title) && titles.indexOf(title) === index);
 }
 
-function toOrdinal(season: number): string {
-  const lastTwoDigits = season % 100;
-  if (lastTwoDigits >= 11 && lastTwoDigits <= 13) return `${season}th`;
-  return `${season}${ORDINAL_SUFFIXES[season % 10] ?? "th"}`;
-}
-
-export function buildSearchCandidates(
-  title: string,
-  season: number,
-  seasonTitle?: string
-): string[] {
-  const base = title.trim();
-  const named = seasonTitle?.trim();
-  const normalizedNamed = normalizeTitle(named);
-  const isGeneric =
-    !normalizedNamed || GENERIC_SEASON_TITLES.some((pattern) => pattern.test(normalizedNamed));
-  const candidates = new Set<string>();
-  const franchiseTitle = base.split(/[:\-–—]/, 1)[0]?.trim();
-
-  if (named && normalizedNamed !== "season") {
-    candidates.add(`${base} ${named}`);
-    if (!isGeneric) candidates.add(named);
+function values(pattern: RegExp, text: string): number[] {
+  const matches: number[] = [];
+  for (const match of text.matchAll(pattern)) {
+    const value = Number(match[1] ?? match[2]);
+    if (Number.isSafeInteger(value) && value > 0) matches.push(value);
   }
-  candidates.add(base);
-  candidates.add(
-    base
-      .replace(/[:\-–—]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-  );
-
-  if (franchiseTitle && normalizeTitle(franchiseTitle) !== normalizeTitle(base)) {
-    candidates.add(franchiseTitle);
-    if (season > 1) {
-      const roman = Object.entries(ROMAN_SEASONS).find(([, value]) => value === season)?.[0];
-      if (roman) candidates.add(`${franchiseTitle} ${roman.toUpperCase()}`);
-      candidates.add(`${franchiseTitle} ${season}`);
-    }
-  }
-
-  if (season > 1) {
-    const ordinal = toOrdinal(season);
-    candidates.add(`${base} ${ordinal} season`);
-    candidates.add(`${base} season ${season}`);
-    candidates.add(`${base} ${season} season`);
-    candidates.add(`${base} ${ordinal}`);
-    candidates.add(`${base} ${season}`);
-  }
-
-  return [...candidates].filter(Boolean);
+  return matches;
 }
 
-function collectNumbers(text: string, patterns: readonly RegExp[]): Set<number> {
-  const values = new Set<number>();
-  for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) {
-      const value = Number(match[1]);
-      if (Number.isFinite(value) && value > 0) values.add(value);
-    }
-  }
-  return values;
-}
-
-function readSeasonSignals(variant: string): SeasonSignals {
-  const explicit = collectNumbers(variant, SEASON_NUMBER_PATTERNS);
-  SEASON_WORDS.forEach((word, index) => {
-    if (variant.includes(`${word} season`)) explicit.add(index + 1);
-  });
+function installment(text: string): Installment {
+  const normalized = normalizeTitle(text);
+  const season = values(SEASON_NUMBER, normalized)[0];
+  const part = values(PART_NUMBER, normalized)[0];
+  const cour = values(COUR_NUMBER, normalized)[0];
+  const roman = normalized.match(/\b(?:ii|iii|iv|v|vi)\b/)?.[0];
+  const trailingNumber = normalized.match(/\b([2-9])$/)?.[1];
   return {
-    explicit,
-    parts: collectNumbers(variant, PART_PATTERNS),
-    cours: collectNumbers(variant, COUR_PATTERNS)
+    ...((season ?? (roman ? ROMAN_NUMBER[roman] : undefined))
+      ? { season: season ?? ROMAN_NUMBER[roman!] }
+      : trailingNumber
+        ? { season: Number(trailingNumber) }
+        : {}),
+    ...(part ? { part } : {}),
+    ...(cour ? { cour } : {})
   };
 }
 
-function readRomanSeason(variant: string, base: string): number | undefined {
-  if (!variant.startsWith(base)) return undefined;
-  const token = variant
-    .slice(base.length)
-    .trim()
-    .match(/^(ii|iii|iv|v|vi)\b/)?.[1];
-  return token ? ROMAN_SEASONS[token] : undefined;
+function requestedInstallment(query: Pick<AniListSeasonQuery, "season" | "title" | "seasonTitle">) {
+  const fromName = installment(query.seasonTitle ?? "");
+  const fromTitle = installment(query.title ?? "");
+  return {
+    season: fromName.season ?? fromTitle.season ?? query.season,
+    part: fromName.part ?? fromTitle.part,
+    cour: fromName.cour ?? fromTitle.cour
+  };
 }
 
-function readNumericSeason(variant: string, base: string): number | undefined {
-  if (!variant.startsWith(`${base} `)) return undefined;
-  const digits = variant
-    .slice(base.length)
-    .trim()
-    .match(/^(\d+)(?:\b|$)/)?.[1];
-  const season = Number(digits);
-  return digits && Number.isSafeInteger(season) && season > 0 ? season : undefined;
+function mediaInstallment(media: AniListMedia): Installment {
+  const titles = mediaTitleAliases(media);
+  const signals = titles.map(installment);
+  return {
+    season: signals.find((item) => item.season)?.season,
+    part: signals.find((item) => item.part)?.part,
+    cour: signals.find((item) => item.cour)?.cour
+  };
 }
 
-function mediaTitles(media: AniListMedia): string[] {
-  return [media.title?.romaji, media.title?.english, media.title?.native, ...(media.synonyms ?? [])]
-    .map(normalizeTitle)
-    .filter(Boolean);
+function exactAliases(media: AniListMedia, title: string): boolean {
+  const expected = normalizeTitle(title);
+  return Boolean(expected && mediaTitleAliases(media).some((alias) => alias === expected));
 }
 
-function formatScore(format?: string | null): number {
-  if (format === "TV") return 12;
-  return format === "ONA" ? 4 : -6;
+export function titleMatch(media: AniListMedia, title: string): TitleMatch {
+  const expected = normalizeTitle(title);
+  if (!expected) return { exact: false, related: false, score: 0 };
+  const aliases = mediaTitleAliases(media);
+  if (aliases.includes(expected)) return { exact: true, related: false, score: 100 };
+
+  const relatedAlias = aliases.find(
+    (alias) => alias.startsWith(`${expected} `) || expected.startsWith(`${alias} `)
+  );
+  if (relatedAlias) return { exact: false, related: true, score: 58 };
+
+  const expectedWords = new Set(expected.split(" ").filter((word) => word.length > 2));
+  const bestOverlap = aliases.reduce((best, alias) => {
+    const words = new Set(alias.split(" ").filter((word) => word.length > 2));
+    const overlap = [...expectedWords].filter((word) => words.has(word)).length;
+    return Math.max(best, expectedWords.size ? overlap / expectedWords.size : 0);
+  }, 0);
+  return { exact: false, related: bestOverlap >= 0.75, score: Math.round(bestOverlap * 40) };
 }
 
-function yearScore(startYear: number | null | undefined, year: number): number {
-  if (!startYear) return 0;
-  if (startYear === year) return 12;
-  const distance = Math.abs(startYear - year);
-  if (distance === 1) return 4;
-  return distance > 2 ? -10 : 0;
+function yearScore(media: AniListMedia, year?: number): number {
+  if (!year || !media.startDate?.year) return 0;
+  const difference = Math.abs(media.startDate.year - year);
+  if (difference === 0) return 35;
+  if (difference === 1) return 14;
+  if (difference === 2) return -8;
+  return -40;
 }
 
-function scoreVariant(
-  variant: string,
-  base: string,
-  baseTokens: ReadonlySet<string>,
-  season: number
-): VariantScore {
-  const franchiseBase = base.split(/[:\-–—]/, 1)[0]?.trim() ?? base;
+function formatScore(media: AniListMedia, mediaType?: "movie" | "tv"): number {
+  if (mediaType === "movie") return media.format === "MOVIE" ? 18 : -35;
+  if (mediaType === "tv")
+    return media.format === "TV" ? 18 : ["TV_SHORT", "ONA"].includes(media.format ?? "") ? 8 : -20;
+  return 0;
+}
+
+function episodeScore(media: AniListMedia, episodes?: AniListSeasonQuery["episodes"]): number {
+  if (!media.episodes || !episodes?.length) return 0;
+  const difference = Math.abs(media.episodes - episodes.length);
+  if (difference === 0) return 20;
+  if (difference <= 2) return 8;
+  return -Math.min(30, difference * 2);
+}
+
+function installmentScore(media: AniListMedia, query: AniListSeasonQuery): number {
+  const requested = requestedInstallment(query);
+  const actual = mediaInstallment(media);
   let score = 0;
-  let matchedBase = true;
-
-  if (variant === base) score += 12;
-  else if (variant.startsWith(base)) score += 8;
-  else if (variant.includes(base)) score += 5;
-  else matchedBase = false;
-
-  const variantTokens = tokenize(variant);
-  const sharedTokens = [...baseTokens].filter((token) => variantTokens.has(token)).length;
-  const overlap = baseTokens.size > 0 ? sharedTokens / baseTokens.size : 0;
-
-  const signals = readSeasonSignals(variant);
-  const roman = readRomanSeason(variant, base);
-  const numeric = readNumericSeason(variant, base);
-  const franchiseRoman = readRomanSeason(variant, franchiseBase);
-  const franchiseNumeric = readNumericSeason(variant, franchiseBase);
-
-  const explicitMatch = signals.explicit.has(season);
-  const explicitMismatch = signals.explicit.size > 0 && !explicitMatch;
-  const romanMatch = roman === season || franchiseRoman === season;
-  const romanMismatch = (roman !== undefined || franchiseRoman !== undefined) && !romanMatch;
-  const numericMatch = numeric === season || franchiseNumeric === season;
-  const numericMismatch =
-    (numeric !== undefined || franchiseNumeric !== undefined) && !numericMatch;
-  const partMatch = signals.parts.has(season);
-  const courMatch = signals.cours.has(season);
-
-  if (explicitMatch) score += 14;
-  if (explicitMismatch) score -= 24;
-  if (romanMatch) score += 14;
-  if (romanMismatch) score -= 18;
-  if (numericMatch) score += 14;
-  if (numericMismatch) score -= 18;
-  if (signals.cours.size > 0 && !courMatch) score -= 20;
-  if (signals.parts.size > 0 && !partMatch) score -= 20;
-
-  const seasonMatch = explicitMatch || romanMatch || numericMatch;
-  const hasSeasonSignal = seasonMatch || explicitMismatch || romanMismatch || numericMismatch;
-
-  if (!hasSeasonSignal) {
-    if (partMatch) score += 4;
-    if (courMatch) score += 3;
-  } else if (seasonMatch && (partMatch || courMatch)) {
-    score -= 16;
+  if (actual.season !== undefined) {
+    score += actual.season === requested.season ? 28 : -42;
   }
-
-  const seasonWord = SEASON_WORDS[season - 1];
-  if (seasonWord && variant.includes(`${seasonWord} season`)) score += 6;
-  if (NON_SPECIAL_NON_SERIES_PATTERN.test(variant)) score -= 20;
-  if (SPECIALS_PATTERN.test(variant)) score += season === 0 ? 18 : -20;
-
-  return { score, matchedBase, overlap };
+  for (const key of ["part", "cour"] as const) {
+    if (requested[key] === undefined) continue;
+    score += actual[key] === requested[key] ? 32 : actual[key] === undefined ? -8 : -38;
+  }
+  return score;
 }
 
-export function scoreMedia(
-  media: AniListMedia,
-  title: string,
-  season: number,
-  year?: number,
-  tmdbEpisodes?: ReadonlyArray<{ name: string; runtime?: number }>
-): number {
-  const variants = mediaTitles(media);
-  if (variants.length === 0) return -1;
+export function scoreMedia(media: AniListMedia, query: AniListSeasonQuery): number {
+  const title =
+    query.seasonTitle && !/^season\s+\d+$/i.test(query.seasonTitle.trim())
+      ? query.seasonTitle
+      : (query.title ?? "");
+  const match = titleMatch(media, title);
+  if (!match.exact && !match.related) return -1;
+  return (
+    match.score +
+    yearScore(media, query.year) +
+    formatScore(media, query.mediaType) +
+    episodeScore(media, query.episodes) +
+    installmentScore(media, query)
+  );
+}
 
-  const base = normalizeTitle(title);
-  const baseTokens = tokenize(base);
-  let score = formatScore(media.format);
-  let matchedBase = false;
-  let bestOverlap = 0;
-
-  for (const variant of variants) {
-    const result = scoreVariant(variant, base, baseTokens, season);
-    score = Math.max(score, result.score + formatScore(media.format));
-    matchedBase ||= result.matchedBase;
-    bestOverlap = Math.max(bestOverlap, result.overlap);
+export function buildSearchCandidates(query: AniListSeasonQuery): string[] {
+  const title = query.title?.trim();
+  if (!title) return [];
+  const candidates = new Set<string>([title]);
+  const seasonTitle = query.seasonTitle?.trim();
+  if (seasonTitle && !/^season\s+\d+$/i.test(seasonTitle)) {
+    candidates.add(seasonTitle);
+    candidates.add(`${title} ${seasonTitle}`);
   }
-
-  const matchedEpisodeTitles =
-    tmdbEpisodes?.filter(({ name }) => {
-      const episodeTitle = normalizeTitle(name);
-      if (episodeTitle.length < MIN_TOKEN_LENGTH) return false;
-      const episodeTokens = tokenize(episodeTitle);
-      return variants.some((variant) => {
-        const variantTokens = tokenize(variant);
-        const overlap = [...episodeTokens].filter((token) => variantTokens.has(token)).length;
-        return (
-          episodeTitle === variant ||
-          episodeTitle.includes(variant) ||
-          (episodeTokens.size > 0 && overlap / episodeTokens.size >= 0.75)
-        );
-      });
-    }).length ?? 0;
-  if (!matchedBase && bestOverlap < MIN_TOKEN_OVERLAP && matchedEpisodeTitles === 0) return -1;
-  if (year) score += yearScore(media.startDate?.year, year);
-  if (tmdbEpisodes?.length) {
-    if (media.episodes && media.episodes === tmdbEpisodes.length) score += 12;
-    else if (media.episodes && media.episodes !== tmdbEpisodes.length) score -= 12;
-
-    const runtimes = tmdbEpisodes.flatMap((episode) =>
-      episode.runtime && episode.runtime > 0 ? [episode.runtime] : []
-    );
-    if (runtimes.length && media.duration) {
-      const averageRuntime = runtimes.reduce((sum, runtime) => sum + runtime, 0) / runtimes.length;
-      const difference = Math.abs(media.duration - averageRuntime);
-      score += difference <= 2 ? 12 : difference <= 5 ? 6 : -8;
-    }
-
-    score += Math.min(20, matchedEpisodeTitles * 10);
+  const signals = requestedInstallment(query);
+  if (query.season > 1) {
+    candidates.add(`${title} ${query.season}`);
+    if (signals.part) candidates.add(`${title} part ${signals.part}`);
+    if (signals.cour) candidates.add(`${title} cour ${signals.cour}`);
   }
-  return matchedBase ? score : score - 18;
+  return [...candidates].filter(Boolean);
 }
 
 export function isSpecialsEntry(media: AniListMedia): boolean {
-  return mediaTitles(media).some((variant) => SPECIALS_PATTERN.test(variant));
+  return mediaTitleAliases(media).some((title) => /\bspecials?\b/.test(title));
 }
 
 export function hasStrongTitleMatch(media: AniListMedia, title: string, season: number): boolean {
-  const base = normalizeTitle(title);
-  return mediaTitles(media).some((variant) => {
-    if (season === 0) {
-      return (
-        (variant === `${base} special` || variant === `${base} specials`) &&
-        SPECIALS_PATTERN.test(variant)
-      );
-    }
-    if (season === 1) return variant === base || variant === `${base} ona`;
-    if (variant !== base && !variant.startsWith(`${base} `)) return false;
-    const franchiseBase = base.split(/[:\-–—]/, 1)[0]?.trim() ?? base;
-    return (
-      readSeasonSignals(variant).explicit.has(season) ||
-      readRomanSeason(variant, base) === season ||
-      readNumericSeason(variant, base) === season ||
-      readRomanSeason(variant, franchiseBase) === season ||
-      readNumericSeason(variant, franchiseBase) === season
+  const aliases = mediaTitleAliases(media);
+  const expected = normalizeTitle(title);
+  if (!expected) return false;
+  if (season === 0) {
+    return aliases.some(
+      (alias) => alias === `${expected} special` || alias === `${expected} specials`
     );
+  }
+  if (season === 1)
+    return aliases.some((alias) => alias === expected || alias === `${expected} ona`);
+  return aliases.some((alias) => {
+    if (!alias.startsWith(`${expected} `)) return false;
+    const found = installment(alias);
+    return found.season === season || found.part === season || found.cour === season;
   });
+}
+
+export function matchesRequestedPartOrCour(
+  media: AniListMedia,
+  query: AniListSeasonQuery
+): boolean {
+  const requested = requestedInstallment(query);
+  const actual = mediaInstallment(media);
+  return (
+    (requested.part === undefined || requested.part === actual.part) &&
+    (requested.cour === undefined || requested.cour === actual.cour)
+  );
+}
+
+export function exactTitleMatch(media: AniListMedia, title: string): boolean {
+  return exactAliases(media, title);
 }
