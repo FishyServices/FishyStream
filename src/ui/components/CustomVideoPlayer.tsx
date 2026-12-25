@@ -1542,7 +1542,7 @@ export function CustomVideoPlayer({
           <p className="text-xs text-destructive">Playback error</p>
           <p className="mt-2 font-display text-lg">Video unavailable</p>
           <p className="mt-2 text-sm text-white/55">{mediaError}</p>
-          <Button onClick={() => navigate("/")} className="mt-5 rounded-full">
+          <Button onClick={() => navigate("/home")} className="mt-5 rounded-full">
             Choose another title
           </Button>
         </div>

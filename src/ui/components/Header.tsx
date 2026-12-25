@@ -55,7 +55,7 @@ const libraryNav: NavItem[] = [
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <Link
-      to="/"
+      to="/home"
       className="group flex items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="grid h-9 w-9 place-items-center rounded-lg border border-primary/35 bg-primary/12 font-mono text-xs font-bold tracking-tight text-primary transition-colors group-hover:bg-primary/20">

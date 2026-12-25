@@ -2,7 +2,7 @@
   "name": "FishyStream",
   "short_name": "FishyStream",
   "description": "Your personal streaming hub. Watch what you love, everywhere.",
-  "start_url": "/",
+  "start_url": "/home",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

@@ -106,7 +106,7 @@ function RoutedApp() {
               location.pathname === "/settings"
                 ? (location.state?.backgroundLocation ?? {
                     ...location,
-                    pathname: "/",
+                    pathname: "/home",
                     search: "",
                     hash: ""
                   })
@@ -127,8 +127,9 @@ function RoutedApp() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/discover" element={<App />} />
             <Route path="/dmca" element={<DmcaPage />} />
-            <Route path="/" element={<App />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/home" element={<App />} />
+            <Route path="/" element={<Navigate to="/home" replace />} />
+            <Route path="*" element={<Navigate to="/home" replace />} />
           </Routes>
           {location.pathname === "/settings" ? <SettingsPage /> : null}
         </WatchProgressProvider>
@@ -173,7 +174,7 @@ createRoot(document.getElementById("root")!).render(
     publishableKey={publishableKey}
     signInUrl="/sign-in"
     signUpUrl="/sign-up"
-    afterSignOutUrl="/"
+    afterSignOutUrl="/home"
     appearance={{
       variables: {
         colorPrimary: "oklch(0.62 0.1 182)",

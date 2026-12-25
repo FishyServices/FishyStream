@@ -24,7 +24,7 @@ export function App() {
     title: "Watch Movies & TV Shows Online",
     description:
       "FishyStream is your personal streaming hub. Watch the latest movies and TV shows online, on any device, everywhere.",
-    path: "/"
+    path: "/home"
   });
 
   const handlePlay = createPlayHandler(navigate);

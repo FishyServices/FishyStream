@@ -477,7 +477,7 @@ export function SettingsPage() {
 
   const close = () => {
     if (location.state?.backgroundLocation) navigate(-1);
-    else navigate("/");
+    else navigate("/home");
   };
 
   const getAnimeExportProgress = async () => {
