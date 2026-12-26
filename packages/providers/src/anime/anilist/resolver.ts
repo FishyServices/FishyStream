@@ -2,6 +2,8 @@ import { memoizeAsync } from "../../shared/async.js";
 import {
   buildSearchCandidates,
   exactTitleMatch,
+  groupRelatedMediaBySeason,
+  hasRequestedPartOrCour,
   hasStrongTitleMatch,
   isSpecialsEntry,
   matchesRequestedPartOrCour,
@@ -123,6 +125,29 @@ export function getAniListMediaById(id: string): Promise<AniListMedia | null> {
   return mediaById(id);
 }
 
+export async function getAniListSeasonFromRelations(
+  mainId: string,
+  query: AniListSeasonQuery
+): Promise<AniListMedia | null> {
+  const { season } = query;
+  if (!Number.isSafeInteger(season) || season < 1) return null;
+  const main = await mediaById(mainId);
+  if (!main || !isSeason(main)) return null;
+  const chain = await sequelChain(await prequelRoot(main));
+  const groups = groupRelatedMediaBySeason(chain.filter(isSeason));
+  const seasons = groups[season - 1] ?? [];
+  if (!seasons.length) return null;
+  if (!hasRequestedPartOrCour(query)) return seasons[0] ?? null;
+
+  const candidates = seasons.filter((item) => matchesRequestedPartOrCour(item, query));
+  return (
+    candidates.sort((a, b) => {
+      const scoreDifference = scoreMedia(b, query) - scoreMedia(a, query);
+      return scoreDifference || yearDistance(a, query.year) - yearDistance(b, query.year);
+    })[0] ?? null
+  );
+}
+
 function matchesType(media: AniListMedia, type?: "movie" | "tv"): boolean {
   if (!type) return true;
   if (type === "movie") return media.format === "MOVIE";
@@ -197,70 +222,27 @@ async function franchiseFrom(media: AniListMedia): Promise<AniListMedia[]> {
   return sequelChain(first);
 }
 
-function bestYearMatch(items: AniListMedia[], query: AniListSeasonQuery): AniListMedia | null {
-  const sameYear = query.year ? items.filter((item) => mediaYear(item) === query.year) : [];
-  const pool = sameYear.length ? sameYear : items;
-  return (
-    pool
-      .filter(
-        (item) => matchesType(item, query.mediaType) && matchesRequestedPartOrCour(item, query)
-      )
-      .sort((a, b) => {
-        const aExact = exactTitleMatch(a, query.seasonTitle ?? query.title ?? "") ? 1 : 0;
-        const bExact = exactTitleMatch(b, query.seasonTitle ?? query.title ?? "") ? 1 : 0;
-        return (
-          bExact - aExact ||
-          yearDistance(a, query.year) - yearDistance(b, query.year) ||
-          dateValue(a) - dateValue(b)
-        );
-      })[0] ?? null
-  );
-}
-
-async function findSeasonInRelations(
-  items: AniListMedia[],
-  query: AniListSeasonQuery
-): Promise<AniListMedia | null> {
-  const roots = items
-    .filter((item) => isSeries(item) && exactTitleMatch(item, query.title ?? ""))
-    .sort((a, b) => dateValue(a) - dateValue(b));
-  const chains: AniListMedia[][] = [];
-  for (const root of roots.slice(0, 5)) chains.push(await franchiseFrom(root));
-  const relationItems = uniqueMedia(chains.flat());
-
-  if (query.year) {
-    const yearMatch = bestYearMatch(relationItems, query);
-    if (yearMatch && mediaYear(yearMatch) === query.year) return yearMatch;
-  }
-
-  const seasonItems = relationItems.filter(isSeason);
-  const ordered = uniqueMedia(seasonItems).sort((a, b) => dateValue(a) - dateValue(b));
-  const numbered = ordered[query.season - 1];
-  if (numbered && matchesRequestedPartOrCour(numbered, query)) return numbered;
-
-  const directlyTitled = bestYearMatch(relationItems, query);
-  return directlyTitled;
-}
-
 async function loadAniListId(query: AniListSeasonQuery): Promise<string | null> {
   if (!query.title?.trim()) return null;
-  const terms = buildSearchCandidates(query);
-  const resultPages = await searchMedia(terms);
-  const candidates = uniqueMedia(resultPages.flat());
-  const direct = bestDirectMatch(candidates, query);
-  if (
-    direct &&
-    (query.season <= 1 ||
-      (query.year && yearDistance(direct, query.year) === 0) ||
-      scoreMedia(direct, query) >= MATCH_THRESHOLD + 20)
-  ) {
-    return String(direct.id);
+  if (query.season === 0) {
+    const specials = await searchMedia([query.title]);
+    const special = bestDirectMatch(uniqueMedia(specials.flat()), query);
+    return special ? String(special.id) : null;
   }
-  if (query.season === 0) return direct ? String(direct.id) : null;
-  if (query.season === 1) return direct ? String(direct.id) : null;
 
-  const related = await findSeasonInRelations(candidates, query);
-  return related ? String(related.id) : direct ? String(direct.id) : null;
+  const mainQuery: AniListSeasonQuery = {
+    ...query,
+    season: 1,
+    seasonTitle: undefined,
+    year: undefined
+  };
+  const mainPages = await searchMedia(buildSearchCandidates(mainQuery));
+  const main = bestDirectMatch(uniqueMedia(mainPages.flat()), mainQuery);
+  if (!main) return null;
+  if (query.season === 1) return String(main.id);
+
+  const relatedSeason = await getAniListSeasonFromRelations(String(main.id), query);
+  return relatedSeason ? String(relatedSeason.id) : null;
 }
 
 const resolveIdCached = memoizeAsync(loadAniListId, (query) =>

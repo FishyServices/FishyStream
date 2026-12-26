@@ -90,6 +90,33 @@ function mediaInstallment(media: AniListMedia): Installment {
   };
 }
 
+export function groupRelatedMediaBySeason(media: AniListMedia[]): AniListMedia[][] {
+  const groups: AniListMedia[][] = [];
+  let seasonNumber = 0;
+  let currentHasFinal = false;
+
+  for (const item of media) {
+    const installment = mediaInstallment(item);
+    const title = mediaTitleAliases(item).join(" ");
+    const isFinalEntry = /\b(final|last)\b/.test(title);
+
+    if (installment.season !== undefined) {
+      seasonNumber = installment.season;
+    } else if (seasonNumber === 0) {
+      seasonNumber = 1;
+    } else if (installment.part === undefined && installment.cour === undefined) {
+      if (!(isFinalEntry && currentHasFinal)) seasonNumber += 1;
+    }
+
+    const group = groups[seasonNumber - 1] ?? [];
+    group.push(item);
+    groups[seasonNumber - 1] = group;
+    currentHasFinal = isFinalEntry;
+  }
+
+  return groups;
+}
+
 function exactAliases(media: AniListMedia, title: string): boolean {
   const expected = normalizeTitle(title);
   return Boolean(expected && mediaTitleAliases(media).some((alias) => alias === expected));
@@ -171,20 +198,7 @@ export function scoreMedia(media: AniListMedia, query: AniListSeasonQuery): numb
 
 export function buildSearchCandidates(query: AniListSeasonQuery): string[] {
   const title = query.title?.trim();
-  if (!title) return [];
-  const candidates = new Set<string>([title]);
-  const seasonTitle = query.seasonTitle?.trim();
-  if (seasonTitle && !/^season\s+\d+$/i.test(seasonTitle)) {
-    candidates.add(seasonTitle);
-    candidates.add(`${title} ${seasonTitle}`);
-  }
-  const signals = requestedInstallment(query);
-  if (query.season > 1) {
-    candidates.add(`${title} ${query.season}`);
-    if (signals.part) candidates.add(`${title} part ${signals.part}`);
-    if (signals.cour) candidates.add(`${title} cour ${signals.cour}`);
-  }
-  return [...candidates].filter(Boolean);
+  return title ? [title] : [];
 }
 
 export function isSpecialsEntry(media: AniListMedia): boolean {
@@ -219,6 +233,11 @@ export function matchesRequestedPartOrCour(
     (requested.part === undefined || requested.part === actual.part) &&
     (requested.cour === undefined || requested.cour === actual.cour)
   );
+}
+
+export function hasRequestedPartOrCour(query: AniListSeasonQuery): boolean {
+  const requested = requestedInstallment(query);
+  return requested.part !== undefined || requested.cour !== undefined;
 }
 
 export function exactTitleMatch(media: AniListMedia, title: string): boolean {

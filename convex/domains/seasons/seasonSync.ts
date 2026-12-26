@@ -5,7 +5,7 @@ import { internal } from "../../_generated/api";
 import { buildAniListEpisodeMappings } from "@fishy/providers/anime/episodes";
 import {
   getAniListMediaById,
-  hasStrongTitleMatch,
+  getAniListSeasonFromRelations,
   resolveAniListId as resolveSeasonAniListId
 } from "@fishy/providers/anime/anilist";
 import { createTMDBClient } from "@fishy/providers/metadata/tmdb";
@@ -101,42 +101,34 @@ export const syncAnimeSeasonPlaybackMeta = action({
         internal.domains.seasons.seasons.getBookmarkAnimeIdsInternal,
         { contentId: args.contentId }
       );
-      const storedSeason = compactAnimeSeasonIds(storedAnimeIds).find(
-        (item) => item.number === payload.seasonNumber
-      );
-      anilistId = storedSeason?.anilistId ?? null;
-      if (
-        anilistId &&
-        (payload.seasonNumber === 1 || !/^season\s+\d+$/i.test(payload.name.trim()))
-      ) {
-        const storedMedia = await getAniListMediaById(anilistId);
-        const matchTitle = payload.seasonNumber === 1 ? args.title : payload.name;
-        if (!storedMedia || !hasStrongTitleMatch(storedMedia, matchTitle, 1)) anilistId = null;
-      }
-      anilistId ??= await resolveSeasonAniListId({
-        title: args.title,
-        mediaType: "tv",
-        season: payload.seasonNumber,
-        seasonTitle: payload.name,
-        year: payload.year,
-        episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
-      });
-      malId = anilistId ? storedSeason?.malId : undefined;
+      const storedIds = compactAnimeSeasonIds(storedAnimeIds);
+      const storedMain = storedIds.find((item) => item.number === 1);
+      const mainId =
+        storedMain?.anilistId ??
+        (await resolveSeasonAniListId({
+          title: args.title,
+          mediaType: "tv",
+          season: 1
+        }));
+      const storedSeason = storedIds.find((item) => item.number === payload.seasonNumber);
+      const relatedSeason = mainId
+        ? await getAniListSeasonFromRelations(mainId, {
+            title: args.title,
+            mediaType: "tv",
+            season: payload.seasonNumber,
+            seasonTitle: payload.name,
+            year: payload.year,
+            episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
+          })
+        : null;
+      anilistId = relatedSeason ? String(relatedSeason.id) : null;
+      malId = relatedSeason?.idMal ?? storedSeason?.malId;
       console.info("[Anime season sync] AniList season match", {
         title: args.title,
         season: payload.seasonNumber,
         seasonTitle: payload.name,
         anilistId
       });
-      if (!anilistId && payload.seasonNumber > 1) {
-        anilistId = await resolveSeasonAniListId({
-          title: args.title,
-          mediaType: "tv",
-          season: 1,
-          year: payload.year ? payload.year - 1 : undefined,
-          episodes: episodes.map(({ name, runtime }) => ({ name, runtime }))
-        });
-      }
       if (anilistId && !malId) {
         const media = await getAniListMediaById(anilistId);
         malId = media?.idMal ?? undefined;
