@@ -190,6 +190,65 @@ function getSubtitleFormat(url: string): SubtitleFormat {
   return extension === "srt" || extension === "ass" ? extension : "vtt";
 }
 
+function normalizeSubtitle(text: string, format: SubtitleFormat): string | null {
+  const content = text
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
+  if (!content) return null;
+
+  let cues: string;
+  if (format === "ass") {
+    const converted = content
+      .split("\n")
+      .flatMap((line) => {
+        if (!/^Dialogue:/i.test(line)) return [];
+        const fields = line
+          .slice(line.indexOf(":") + 1)
+          .trimStart()
+          .split(",", 10);
+        if (fields.length < 10) return [];
+        const toTimestamp = (value: string) => {
+          const match = value.match(/^(\d+):(\d{2}):(\d{2})[.](\d{1,2})$/);
+          return match
+            ? `${match[1]!.padStart(2, "0")}:${match[2]}:${match[3]}.${match[4]!.padEnd(3, "0")}`
+            : null;
+        };
+        const start = toTimestamp(fields[1]!);
+        const end = toTimestamp(fields[2]!);
+        const caption = fields[9]!
+          .replace(/\\N/g, "\n")
+          .replace(/\{[^}]*\}/g, "")
+          .trim();
+        return start && end && caption ? [`${start} --> ${end}\n${caption}`] : [];
+      })
+      .join("\n\n");
+    cues = converted;
+  } else {
+    cues = content.startsWith("WEBVTT")
+      ? content.replace(/^WEBVTT[^\n]*\n?/, "").trim()
+      : content.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+  }
+
+  if (!cues) return null;
+  const timestamp = String.raw`(?:\d{2}:)?\d{2}:\d{2}\.\d{3}`;
+  const cuePattern = new RegExp(
+    String.raw`^(?:([^\n]+)\n)?(${timestamp})\s+-->\s+(${timestamp})(?:\s+[^\n]*)?\n([\s\S]+)$`
+  );
+  const validCues = cues
+    .split(/\n{2,}/)
+    .flatMap((block) => {
+      const match = block.trim().match(cuePattern);
+      if (!match?.[2] || !match[3] || !match[4]?.trim()) return [];
+      const start = match[2].split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
+      const end = match[3].split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return [];
+      return [`${match[1] ? `${match[1]}\n` : ""}${match[2]} --> ${match[3]}\n${match[4].trim()}`];
+    });
+  if (validCues.length === 0) return null;
+  return `WEBVTT\n\n${validCues.join("\n\n")}\n`;
+}
+
 function sanitizeSubtitleMarkup(subtitles: string): string {
   const decodedFormattingTags = subtitles.replace(
     /(?:&lt;|&#0*60;|&#x0*3c;)(\/?(?:b|i|u))(?:&gt;|&#0*62;|&#x0*3e;)/gi,
@@ -603,25 +662,26 @@ export function CustomVideoPlayer({
             for (const candidate of sourcesToTry) {
               let objectUrl: string | undefined;
               try {
-                let sourceUrl = candidate.url;
+                let subtitleBytes: ArrayBuffer;
                 if (candidate.openSubtitles) {
-                  const bytes = await downloadOpenSubtitle(candidate.url, controller.signal);
-                  if (!active) return;
-                  objectUrl = URL.createObjectURL(new Blob([bytes], { type: "text/plain" }));
-                  sourceUrl = objectUrl;
+                  subtitleBytes = await downloadOpenSubtitle(candidate.url, controller.signal);
+                } else {
+                  const response = await fetch(candidate.url, { signal: controller.signal });
+                  if (!response.ok) throw new Error(`Subtitle request failed: ${response.status}`);
+                  subtitleBytes = await response.arrayBuffer();
                 }
-                await player.subtitle.switch(sourceUrl, {
+                if (!active) return;
+                const subtitleText = new TextDecoder().decode(subtitleBytes);
+                const webVtt = normalizeSubtitle(subtitleText, candidate.type);
+                if (!webVtt) throw new Error("Subtitle file has no readable cues.");
+                objectUrl = URL.createObjectURL(new Blob([webVtt], { type: "text/vtt" }));
+                await player.subtitle.switch(objectUrl, {
                   name: candidate.name,
-                  type: candidate.type
+                  type: "vtt"
                 });
-                if (candidate.openSubtitles) {
-                  if (subtitleObjectUrlRef.current)
-                    URL.revokeObjectURL(subtitleObjectUrlRef.current);
-                  subtitleObjectUrlRef.current = sourceUrl;
-                } else if (subtitleObjectUrlRef.current) {
-                  URL.revokeObjectURL(subtitleObjectUrlRef.current);
-                  subtitleObjectUrlRef.current = null;
-                }
+                if (subtitleObjectUrlRef.current) URL.revokeObjectURL(subtitleObjectUrlRef.current);
+                subtitleObjectUrlRef.current = objectUrl;
+                objectUrl = undefined;
                 player.subtitle.update({});
                 window.setTimeout(() => player.subtitle.update({}), 0);
                 return;
@@ -1069,7 +1129,8 @@ export function CustomVideoPlayer({
         const player = new Artplayer(option);
         playerRef.current = player;
         player.on("subtitleLoad", (cues) => {
-          if (cues.length > 0) applySubtitleOffsetWhenAvailable(player, readSubtitleOffset());
+          if (Array.isArray(cues) && cues.length > 0)
+            applySubtitleOffsetWhenAvailable(player, readSubtitleOffset());
         });
         updateSubtitlePreferences(subtitlePreferencesRef.current);
         player.on("fullscreen", (isFullscreen) => {

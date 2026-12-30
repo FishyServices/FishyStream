@@ -3,6 +3,7 @@ import { isPlayableStream } from "../fetcher.ts";
 import type { Stream, StreamHeaders } from "../../types.ts";
 
 const PLAYER_ORIGIN = "https://player.cinezo.live";
+const SOURCE_API_ORIGIN = "https://proxy1.flikhub.net";
 const API_TIMEOUT_MS = 25_000;
 const SOURCE_CACHE_TTL_MS = 60_000;
 const log = (...args: unknown[]) => console.log("[cinezo]", ...args);
@@ -195,7 +196,7 @@ function parsePayloads(text: string): unknown[] {
   }
 }
 
-async function fetchPayloads(url: string): Promise<unknown[]> {
+async function fetchPayloads(url: string, referer = `${PLAYER_ORIGIN}/`): Promise<unknown[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
@@ -203,8 +204,16 @@ async function fetchPayloads(url: string): Promise<unknown[]> {
       headers: {
         Accept: "application/json, text/event-stream",
         "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        Referer: `${PLAYER_ORIGIN}/`
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Sec-CH-UA": '"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+        "Sec-CH-UA-Mobile": "?0",
+        "Sec-CH-UA-Platform": '"Windows"',
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "cross-site",
+        Origin: PLAYER_ORIGIN,
+        Referer: referer
       },
       signal: controller.signal
     });
@@ -271,6 +280,21 @@ export async function resolveCinezo(target: string): Promise<Stream | null> {
   const request = parseRequest(target);
   if (!request) return null;
   log("resolving", request);
+
+  const directApiUrl = new URL(request.type === "tv" ? "/tv" : "/movie", SOURCE_API_ORIGIN);
+  directApiUrl.searchParams.set("id", request.id);
+  if (request.type === "tv") {
+    directApiUrl.searchParams.set("season", request.season);
+    directApiUrl.searchParams.set("episode", request.episode);
+  }
+  for (const payload of await fetchPayloads(directApiUrl.href, target)) {
+    if (!isRecord(payload) || payload.type !== "source") continue;
+    const stream = readStream(payload.source, directApiUrl.href);
+    if (stream && (await isPlayableStream(stream))) {
+      log(`FOUND ${stream.mediaType} stream via source API on ${new URL(stream.url).hostname}`);
+      return stream;
+    }
+  }
 
   const sources = await discoverSources(target);
   for (const apiUrl of sourceUrls(request, sources)) {

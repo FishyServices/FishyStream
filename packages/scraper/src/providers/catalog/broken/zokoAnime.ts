@@ -1,6 +1,6 @@
-import { fetchProvider, isPlayableStream } from "../fetcher.ts";
-import { isHttpUrl, originHeaders, resolveMedia } from "../media.ts";
-import type { Stream } from "../../types.ts";
+import { fetchProvider, isPlayableStream } from "../../fetcher.ts";
+import { isHttpUrl, originHeaders, resolveMedia } from "../../media.ts";
+import type { Stream } from "../../../types.ts";
 
 const ORIGIN = "https://zokoanime.video";
 const OBFUSCATION_KEY = "otaku-embed-v1";
@@ -19,7 +19,8 @@ function parseRequest(target: string): URL | null {
 
 function decodePayload(value: string): unknown | null {
   try {
-    const binary = atob(value);
+    const normalized = value.replace(/-/g, "+").replace(/_/g, "/").replace(/\s/g, "");
+    const binary = atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4));
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     for (let index = 0; index < bytes.length; index += 1) {
       const byte = bytes[index];
@@ -67,7 +68,7 @@ export async function resolveZokoAnime(target: string): Promise<Stream | null> {
     const response = await fetchProvider(pageUrl.href, originHeaders(ORIGIN), controller.signal);
     if (!response.ok) return null;
     const html = await response.text();
-    const encoded = html.match(/window\.__P\s*=\s*["']([^"']+)["']/)?.[1];
+    const encoded = html.match(/(?:window\.)?__P\s*=\s*["']([^"']+)["']/)?.[1];
     if (!encoded) return null;
     const payload = decodePayload(encoded);
     if (typeof payload !== "object" || payload === null || !("src" in payload)) return null;

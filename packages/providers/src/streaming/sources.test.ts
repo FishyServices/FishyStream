@@ -79,9 +79,6 @@ describe("source building", () => {
     expect(sources.find((source) => source.server.id === "tcdn")?.url).toBe(
       "https://megaplay.buzz/stream/ani/178090/5/dub?s=tcdn"
     );
-    expect(sources.find((source) => source.key === "zokoanime")?.url).toBe(
-      "https://zokoanime.video/stream/ani/178090/5/dub"
-    );
   });
 
   it("skips anime providers when the AniList lookup fails", async () => {

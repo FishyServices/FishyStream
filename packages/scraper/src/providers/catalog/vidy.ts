@@ -18,6 +18,7 @@ type Request = {
   id: string;
   season?: string;
   episode?: string;
+  dub?: boolean;
   pageUrl: string;
 };
 
@@ -42,7 +43,13 @@ function parseRequest(target: string): Request | null {
     const [kind, id, season, episode] = parts;
     if (!id || !/^\d+$/.test(id)) return null;
     if (kind === "anime" && parts.length === 3 && season && /^\d+$/.test(season)) {
-      return { kind, id, episode: season, pageUrl: url.href };
+      return {
+        kind,
+        id,
+        episode: season,
+        dub: url.searchParams.get("dub") === "true",
+        pageUrl: url.href
+      };
     }
     if (kind === "movie" && parts.length === 2) return { kind, id, pageUrl: url.href };
     if (
@@ -164,12 +171,74 @@ export async function getVidySourceOptions(target: string): Promise<StreamSource
     log("could not parse player URL for source options:", target);
     return [];
   }
+  if (request.kind === "anime") {
+    const response = await fetchVidyAnime(request);
+    if (!response) return [];
+    const sources = readVidyAnimeSources(response);
+    return [...new Set(sources.map((source) => source.server).filter(Boolean))].map((server) => ({
+      key: server,
+      name: server
+    }));
+  }
   const cities = await discoverSourceCities(request.pageUrl);
   log("available source cities:", cities);
   return cities.map((city) => ({
     key: city,
     name: city[0]!.toUpperCase() + city.slice(1)
   }));
+}
+
+function normalizedTitle(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+async function fetchVidyAnime(request: Request): Promise<unknown | null> {
+  const catalogRequest = await mapAnimeRequest(request);
+  if (!catalogRequest) return null;
+  const details = await getTitleDetails(catalogRequest);
+  if (!details) return null;
+  const searchUrl = new URL("/api/search", "https://anime.vidy.st");
+  searchUrl.searchParams.set("keyword", details.title);
+  searchUrl.searchParams.set("page", "1");
+  const search = await fetchJson(searchUrl.href, `${PLAYER_ORIGIN}/`);
+  if (!isRecord(search) || !isRecord(search.results) || !Array.isArray(search.results.data))
+    return null;
+  const title = normalizedTitle(details.title);
+  const match = search.results.data.find(
+    (item) =>
+      isRecord(item) &&
+      [item.title, item.japaneseTitle].some(
+        (name) => typeof name === "string" && normalizedTitle(name) === title
+      )
+  );
+  if (!isRecord(match) || typeof match.slug !== "string") return null;
+  const providerId = match.slug.replace(/\/ep-\d+\/?$/, "");
+  if (!providerId || providerId === match.slug) return null;
+  const sourcesUrl = new URL("/anikoto/sources-id", API_ORIGIN);
+  sourcesUrl.searchParams.set("providerId", providerId);
+  sourcesUrl.searchParams.set("episodeId", request.episode ?? "1");
+  sourcesUrl.searchParams.set("dub", String(request.dub === true));
+  return fetchJson(sourcesUrl.href, `${PLAYER_ORIGIN}/`);
+}
+
+function readVidyAnimeSources(
+  payload: unknown
+): Array<Record<string, unknown> & { server: string }> {
+  if (
+    !isRecord(payload) ||
+    !isRecord(payload.mediaSources) ||
+    !Array.isArray(payload.mediaSources.sources)
+  )
+    return [];
+  return payload.mediaSources.sources.filter(
+    (item): item is Record<string, unknown> & { server: string } =>
+      isRecord(item) && typeof item.server === "string" && typeof item.url === "string"
+  );
 }
 
 function readTitleDetails(value: unknown, kind: CatalogRequest["kind"]): TitleDetails | null {
@@ -432,6 +501,37 @@ async function resolveVidySourceInternal(
     season: parsed.season,
     episode: parsed.episode
   });
+  if (parsed.kind === "anime") {
+    const payload = await fetchVidyAnime(parsed);
+    if (!payload) return null;
+    const sources = readVidyAnimeSources(payload);
+    const wantedLanguage = parsed.dub ? /dub/i : /sub/i;
+    const tracks =
+      isRecord(payload) && isRecord(payload.mediaSources)
+        ? readTracks(payload.mediaSources.subtitles)
+        : undefined;
+    const details = isRecord(payload) && isRecord(payload.details) ? payload.details : undefined;
+    const headers: StreamHeaders = { Origin: PLAYER_ORIGIN, Referer: `${PLAYER_ORIGIN}/` };
+    for (const source of sources) {
+      if (selectedSourceKey && selectedSourceKey !== source.server) continue;
+      if (typeof source.quality === "string" && !wantedLanguage.test(source.quality)) continue;
+      const media = resolveMedia(source.url, API_ORIGIN, "hls");
+      if (!media) continue;
+      const stream: Stream = {
+        ...media,
+        sourceKey: source.server,
+        name:
+          typeof source.quality === "string"
+            ? `${source.server} · ${source.quality}`
+            : source.server,
+        headers,
+        ...(tracks ? { tracks } : {}),
+        ...(details ? { intro: details.intro, outro: details.outro } : {})
+      };
+      if (await probe(stream)) return stream;
+    }
+    return null;
+  }
   const request = await mapAnimeRequest(parsed);
   if (!request) {
     log("could not map anime request to a catalog title");

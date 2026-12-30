@@ -173,18 +173,24 @@ export function registerProxyRoutes(app: Hono<{ Bindings: ScrapeBindings }>): vo
     } catch {
       return c.text("Invalid subtitle URL", 400);
     }
-    const isSubtitle = /\.(vtt|srt|ass|ssa)$/i.test(url.pathname);
-    if (url.protocol !== "https:" || url.port || url.username || url.password || !isSubtitle)
+    if (url.protocol !== "https:" || url.port || url.username || url.password)
       return c.text("Expected an HTTPS subtitle URL", 400);
 
     const parsed = headers(c.req.query("headers"));
     if (parsed instanceof Response) return parsed;
     const response = await fetchWithRetry(value, parsed);
     if (!response.ok) return c.text(`Upstream returned ${response.status}`, 502);
+    const contentType = response.headers.get("content-type") ?? "";
+    const sample = (await response.clone().text().catch(() => "")).replace(/^\uFEFF/, "").trimStart();
+    const isSubtitle =
+      /(?:vtt|subrip|subtitle)/i.test(contentType) ||
+      sample.startsWith("WEBVTT") ||
+      /^\d+\s*\r?\n\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}/.test(sample);
+    if (!isSubtitle) return c.text("Upstream response is not a subtitle", 502);
     return new Response(response.body, {
       headers: {
         ...corsHeaders,
-        "Content-Type": response.headers.get("content-type") ?? "text/vtt"
+        "Content-Type": contentType || "text/vtt"
       }
     });
   });

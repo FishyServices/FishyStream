@@ -114,7 +114,6 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     idType: "tmdb",
     website: "https://player.cinezo.live",
     animeIdType: "anilist",
-    dubSupport: true,
     canBeScraped: true,
     progress: { resumeParam: "startAt" },
     params: {
@@ -138,8 +137,7 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
       download: { type: "boolean" },
       episodes: { type: "boolean" }
     },
-    ...embedPaths,
-    animePath: dubQueryPath("/embed/anime")
+    ...embedPaths
   }),
   defineProvider({
     key: "donghuastream",
@@ -204,29 +202,6 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     ],
     ...animeOnlyPaths(streamAniPath, true),
     animePath: streamAniPath,
-    malAnimePath: streamMalPath
-  }),
-  defineProvider({
-    key: "zokoanime",
-    name: "ZokoAnime",
-    category: "other",
-    idType: "tmdb",
-    website: "https://zokoanime.video",
-    animeOnly: true,
-    animeIdType: "same",
-    canBeScraped: true,
-    dubSupport: true,
-    progress: { resumeParam: "time" },
-    params: {
-      color: { type: "hex" },
-      autoplay: { type: "boolean", default: true },
-      muted: { type: "boolean", default: false },
-      time: { type: "time" },
-      resume: { type: "boolean", default: true },
-      asi: { type: "boolean" },
-      autonext: { type: "boolean", default: false }
-    },
-    ...animeOnlyPaths(streamMalPath),
     malAnimePath: streamMalPath
   }),
   defineProvider({
@@ -460,7 +435,7 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     name: "VidNest",
     category: "other",
     idType: "tmdb",
-    website: "https://vidnest.fun",
+    website: "https://vidnest.org",
     canBeScraped: true,
     animeIdType: "anilist",
     dubSupport: true,
@@ -498,8 +473,6 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
     idType: "both",
     website: "https://vidrock.to",
     canBeScraped: true,
-    animeIdType: "anilist",
-    dubSupport: true,
     referrerPolicy: "strict-origin-when-cross-origin",
     params: {
       autoplay: { type: "boolean", default: true },
@@ -510,8 +483,7 @@ export const STREAM_PROVIDERS: readonly ProviderCatalogEntry[] = [
       episodeselector: { type: "boolean", default: true },
       lang: { type: "string" }
     },
-    ...embedPaths,
-    animePath: dubQueryPath("/embed/anime")
+    ...embedPaths
   }),
   defineProvider({
     key: "vidsrc",

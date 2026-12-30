@@ -9,20 +9,27 @@ import { resolveMegaVid } from "./catalog/megaVid.ts";
 import { resolvePeachify } from "./catalog/broken/peachify.ts";
 import { resolveVaplayer } from "./catalog/broken/vaplayer.ts";
 import { resolveVideasy } from "./catalog/broken/videasy.ts";
-import { getVidLoveSourceOptions, resolveVidLove, resolveVidLoveSource } from "./catalog/vidLove.ts";
+import {
+  getVidLoveSourceOptions,
+  resolveVidLove,
+  resolveVidLoveSource
+} from "./catalog/vidLove.ts";
 import { resolveVidNest } from "./catalog/vidNest.ts";
 import { resolveVidRock } from "./catalog/vidRock.ts";
 import { resolveVixSrc } from "./catalog/broken/vixSrc.ts";
 import { resolveVidZee } from "./catalog/broken/vidZee.ts";
 import { resolveVidZen } from "./catalog/vidZen.ts";
-import { getVidBoltSourceOptions, resolveVidBolt, resolveVidBoltSource } from "./catalog/vidBolt.ts";
+import {
+  getVidBoltSourceOptions,
+  resolveVidBolt,
+  resolveVidBoltSource
+} from "./catalog/vidBolt.ts";
 import { getVidySourceOptions, resolveVidy, resolveVidySource } from "./catalog/vidy.ts";
 import { resolveVidFast } from "./catalog/broken/vidFast.ts";
 import { resolveAniEmbed } from "./catalog/aniEmbed.ts";
 import { resolveCinezo } from "./catalog/cinezo.ts";
 import { resolveTryEmbed } from "./catalog/broken/tryEmbed.ts";
 import { getFilmuSourceOptions, resolveFilmu, resolveFilmuSource } from "./catalog/filmu.ts";
-import { resolveZokoAnime } from "./catalog/zokoAnime.ts";
 import {
   getDonghuaStreamSourceOptions,
   resolveDonghuaStream,
@@ -40,7 +47,7 @@ export type Provider = {
 
 const vidNestProvider: Provider = {
   id: "vidnest",
-  matches: (url) => url.hostname === "vidnest.fun",
+  matches: (url) => ["vidnest.fun", "vidnest.org"].includes(url.hostname),
   resolve: resolveVidNest
 };
 
@@ -62,12 +69,6 @@ const megaVidProvider: Provider = {
   id: "megavid",
   matches: (url) => url.hostname === "megavid.buzz",
   resolve: resolveMegaVid
-};
-
-const zokoAnimeProvider: Provider = {
-  id: "zokoanime",
-  matches: (url) => url.hostname === "zokoanime.video",
-  resolve: resolveZokoAnime
 };
 
 const vidRockProvider: Provider = {
@@ -198,7 +199,6 @@ export const providers: readonly Provider[] = [
   vidNestProvider,
   megaPlayProvider,
   megaVidProvider,
-  zokoAnimeProvider,
   vidRockProvider,
   vidLoveProvider,
   peachifyProvider,

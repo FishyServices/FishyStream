@@ -8,7 +8,8 @@ const API_KEY = "streamrip_secret_2026";
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const TIMEOUT_MS = 10_000;
-const MAX_PLAYER_SCRIPTS = 60;
+const MAX_PLAYER_SCRIPTS = 24;
+const PLAYER_SCRIPT_BATCH_SIZE = 8;
 const playerScriptsCache = new Map<
   string,
   { value: { scripts: string[]; pageHtml: string }; expiresAt: number }
@@ -20,6 +21,7 @@ type Request = {
   season?: string;
   episode?: string;
   dub: boolean;
+  animeIdType?: "anilist" | "mal";
   pageUrl: string;
 };
 
@@ -32,14 +34,21 @@ function parseRequest(target: string): Request | null {
     const url = new URL(target);
     if (url.protocol !== "https:" || url.hostname !== "vidbolt.xyz" || url.port) return null;
     const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[0] === "embed") parts.shift();
     const [kind, id, season, episode] = parts;
     if (!id || !/^\d+$/.test(id)) return null;
     if (kind === "movie" && parts.length === 2) return { kind, id, dub: false, pageUrl: url.href };
-    if (kind === "anime" && parts.length === 3 && season && /^\d+$/.test(season)) {
+    if (kind === "anime" && parts.length >= 3) {
+      const isMal = id === "mal";
+      const animeId = isMal ? season : id;
+      const animeEpisode = isMal ? episode : season;
+      if (!animeId || !animeEpisode || !/^\d+$/.test(animeId) || !/^\d+$/.test(animeEpisode))
+        return null;
       return {
         kind: "anime",
-        id,
-        episode: season,
+        id: animeId,
+        episode: animeEpisode,
+        animeIdType: isMal ? "mal" : "anilist",
         dub: url.searchParams.get("dub") === "true",
         pageUrl: url.href
       };
@@ -106,20 +115,28 @@ async function readPlayerScripts(
   }
 
   const visited = new Set<string>();
-  for (let index = 0; index < queue.length && visited.size < MAX_PLAYER_SCRIPTS; index += 1) {
-    const scriptUrl = queue[index]!;
-    if (visited.has(scriptUrl)) continue;
-    visited.add(scriptUrl);
-    const result = await fetchText(scriptUrl, pageUrl);
-    if (!result?.response.ok) continue;
-    scripts.push(result.text);
-    for (const match of result.text.matchAll(/["'`]([^"'`]+\.js(?:\?[^"'`]*)?)["'`]/g)) {
-      try {
-        const assetUrl = new URL(match[1]!, scriptUrl);
-        if (assetUrl.origin === PROVIDER_ORIGIN && !visited.has(assetUrl.href))
-          queue.push(assetUrl.href);
-      } catch {
-        continue;
+  while (queue.length && visited.size < MAX_PLAYER_SCRIPTS) {
+    const batch: string[] = [];
+    while (queue.length && batch.length < PLAYER_SCRIPT_BATCH_SIZE && visited.size < MAX_PLAYER_SCRIPTS) {
+      const scriptUrl = queue.shift()!;
+      if (visited.has(scriptUrl)) continue;
+      visited.add(scriptUrl);
+      batch.push(scriptUrl);
+    }
+    const results = await Promise.all(
+      batch.map(async (scriptUrl) => ({ scriptUrl, result: await fetchText(scriptUrl, pageUrl) }))
+    );
+    for (const { scriptUrl, result } of results) {
+      if (!result?.response.ok) continue;
+      scripts.push(result.text);
+      for (const match of result.text.matchAll(/["'`]([^"'`]+\.js(?:\?[^"'`]*)?)["'`]/g)) {
+        try {
+          const assetUrl = new URL(match[1]!, scriptUrl);
+          if (assetUrl.origin === PROVIDER_ORIGIN && !visited.has(assetUrl.href))
+            queue.push(assetUrl.href);
+        } catch {
+          continue;
+        }
       }
     }
   }
@@ -216,11 +233,16 @@ async function resolveVidBoltSourceInternal(
           );
   for (const provider of providersToTry) {
     const sourceKind = request.kind === "anime" ? "tv" : request.kind;
-    const sourceId = request.kind === "anime" ? `anilist${request.id}` : `tmdb${request.id}`;
+    const sourceId = request.kind === "anime"
+      ? `${request.animeIdType ?? "anilist"}${request.id}`
+      : `tmdb${request.id}`;
     const sourceUrl = new URL(`/scrape/${provider}/${sourceKind}/${sourceId}`, SCRAPER_ORIGIN);
     if (request.kind === "anime") {
       sourceUrl.searchParams.set("animeId", request.id);
-      sourceUrl.searchParams.set("anilistId", request.id);
+      sourceUrl.searchParams.set(
+        request.animeIdType === "mal" ? "malId" : "anilistId",
+        request.id
+      );
       if (request.episode) sourceUrl.searchParams.set("episode", request.episode);
       if (title) sourceUrl.searchParams.set("title", title);
     } else {

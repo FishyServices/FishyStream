@@ -30,7 +30,6 @@ export type ProviderKey =
   | "vidzee"
   | "vidzen"
   | "vixsrc"
-  | "zokoanime"
   | "zxcstream";
 
 export type ProviderCategory = "primary" | "primary_anime" | "other";
