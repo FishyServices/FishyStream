@@ -4,6 +4,7 @@ export const MATCH_THRESHOLD = 45;
 
 const TITLE_FIELDS = ["english", "romaji", "native"] as const;
 const SEASON_NUMBER = /\b(?:season\s*(\d+)|(\d+)(?:st|nd|rd|th)\s+season)\b/gi;
+const S_NUMBER = /\bs\s*(\d+)\b/gi;
 const PART_NUMBER = /\bpart\s*(\d+)\b/gi;
 const COUR_NUMBER = /\bcour\s*(\d+)\b/gi;
 const ROMAN_NUMBER: Readonly<Record<string, number>> = {
@@ -54,7 +55,7 @@ function values(pattern: RegExp, text: string): number[] {
 
 function installment(text: string): Installment {
   const normalized = normalizeTitle(text);
-  const season = values(SEASON_NUMBER, normalized)[0];
+  const season = values(SEASON_NUMBER, normalized)[0] ?? values(S_NUMBER, normalized)[0];
   const part = values(PART_NUMBER, normalized)[0];
   const cour = values(COUR_NUMBER, normalized)[0];
   const roman = normalized.match(/\b(?:ii|iii|iv|v|vi)\b/)?.[0];
@@ -215,7 +216,12 @@ export function hasStrongTitleMatch(media: AniListMedia, title: string, season: 
     );
   }
   if (season === 1)
-    return aliases.some((alias) => alias === expected || alias === `${expected} ona`);
+    return aliases.some(
+      (alias) =>
+        alias === expected ||
+        alias === `${expected} ona` ||
+        (alias.startsWith(`${expected} `) && installment(alias).season === 1)
+    );
   return aliases.some((alias) => {
     if (!alias.startsWith(`${expected} `)) return false;
     const found = installment(alias);
